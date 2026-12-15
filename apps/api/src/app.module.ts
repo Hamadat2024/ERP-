@@ -14,6 +14,8 @@ import { PostingService } from './modules/finance/posting.service';
 import { InventoryService } from './modules/inventory/inventory.service';
 import { ErpCoreService } from './modules/erp-core/erp-core.service';
 import { ErpCoreController } from './modules/erp-core/erp-core.controller';
+import { OpsService } from './modules/ops/ops.service';
+import { OpsController } from './modules/ops/ops.controller';
 
 @Controller('health')
 class HealthController {
@@ -25,13 +27,13 @@ class HealthController {
       service: 'erp-plus-api',
       status: 'ok',
       dbEngine: this.db.getEngineMode(),
-      stage: 'Stage 3 Core ERP (M01-M04)',
+      stage: 'Stage 4 Business Operations (M05, M07, M10, M12)',
     };
   }
 }
 
 @Module({
-  controllers: [HealthController, AuthController, ControlController, TenantController, BillingController, ErpCoreController],
+  controllers: [HealthController, AuthController, ControlController, TenantController, BillingController, ErpCoreController, OpsController],
   providers: [
     DatabaseService,
     AuthService,
@@ -43,6 +45,7 @@ class HealthController {
     PostingService,
     InventoryService,
     ErpCoreService,
+    OpsService,
   ],
   exports: [
     DatabaseService,
@@ -55,6 +58,7 @@ class HealthController {
     PostingService,
     InventoryService,
     ErpCoreService,
+    OpsService,
   ],
 })
 export class AppModule {}

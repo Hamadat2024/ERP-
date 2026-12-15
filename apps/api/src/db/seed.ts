@@ -65,6 +65,14 @@ export const SEED_IDS = {
   USER_B_PAYROLL: '44000000-0000-4000-8000-000000000003',
   EMP_B1: '45000000-0000-4000-8000-000000000001',
   EMP_B2: '45000000-0000-4000-8000-000000000002',
+  USER_B_CUST1: '44000000-0000-4000-8000-000000000004',
+  USER_B_SUPP1: '44000000-0000-4000-8000-000000000005',
+  WH_B1: '46000000-0000-4000-8000-000000000001',
+  ITEM_B1: '47000000-0000-4000-8000-000000000001',
+  CUST_B1: '48000000-0000-4000-8000-000000000001',
+  CUST_B2: '48000000-0000-4000-8000-000000000002',
+  SUPP_B1: '48000000-0000-4000-8000-000000000003',
+  PERIOD_B_DEC: '49000000-0000-4000-8000-000000000001',
 } as const;
 
 export const DEFAULT_TENANT_ROLES: Array<{
@@ -82,6 +90,8 @@ export const DEFAULT_TENANT_ROLES: Array<{
       'roles.manage', 'subscription.read', 'employees.read', 'exports.create', 'audit.read',
       'finance.read', 'finance.post', 'finance.approve', 'sales.read', 'sales.write',
       'procurement.read', 'procurement.write', 'inventory.read', 'inventory.move',
+      'hr.leave.write', 'hr.leave.approve', 'projects.read', 'projects.write', 'projects.bill',
+      'maintenance.read', 'maintenance.write', 'claims.manage', 'support.manage',
     ],
   },
   {
@@ -166,7 +176,7 @@ export const DEFAULT_TENANT_ROLES: Array<{
     roleKey: 'portal_party',
     nameEn: 'External Portal (Customer/Supplier)',
     nameAr: 'بوابة خارجية (عميل/مورد)',
-    permissions: ['portal.orders.read_own'],
+    permissions: ['portal.orders.read_own', 'portal.claims.write_own', 'portal.po.read_own'],
   },
 ];
 
@@ -326,6 +336,8 @@ export async function runSeed(db: DatabaseService): Promise<void> {
       [SEED_IDS.USER_B_OWNER, 'owner@beta.local', 'Faisal Al-Otaibi (Beta Owner)'],
       [SEED_IDS.USER_B_HR, 'hr@beta.local', 'Reem Al-Dosari (Beta HR)'],
       [SEED_IDS.USER_B_PAYROLL, 'payroll@beta.local', 'Hani Karam (Beta Payroll)'],
+      [SEED_IDS.USER_B_CUST1, 'cust1@beta.local', 'Portal Customer 1 (Beta)'],
+      [SEED_IDS.USER_B_SUPP1, 'supp1@beta.local', 'Portal Supplier 1 (Beta)'],
     ];
     for (const [id, email, name] of users) {
       await c.query(
@@ -596,6 +608,8 @@ export async function runSeed(db: DatabaseService): Promise<void> {
       [SEED_IDS.USER_B_OWNER, 'tenant_owner', 'internal_user'],
       [SEED_IDS.USER_B_HR, 'hr_officer', 'internal_user'],
       [SEED_IDS.USER_B_PAYROLL, 'payroll_officer', 'internal_user'],
+      [SEED_IDS.USER_B_CUST1, 'portal_party', 'portal_party'],
+      [SEED_IDS.USER_B_SUPP1, 'portal_party', 'portal_party'],
     ];
     for (const [uid, rk, sc] of membersB) {
       await c.query(
@@ -617,6 +631,65 @@ export async function runSeed(db: DatabaseService): Promise<void> {
        VALUES ($1, $2, $3, 'EMP-B002', 'Huda Al-Shehri', 'هدى الشهري', 'Supply Chain Director', 31000.000000, 'SAR', 'SA2210000005556667778889', '1088776655', NULL)
        ON CONFLICT (id) DO NOTHING`,
       [SEED_IDS.EMP_B2, SEED_IDS.TENANT_B, SEED_IDS.ENTITY_B2],
+    );
+
+    // Stage 4 Seeds for Beta Enterprise (COA, Period, Warehouse, Item, Parties, Portal Bindings)
+    const coaB = [
+      ['1000', 'Cash & Bank', 'النقد والبنك', 'asset'],
+      ['1100', 'Accounts Receivable', 'ذمم العملاء', 'asset'],
+      ['1200', 'Inventory Asset', 'المخزون', 'asset'],
+      ['2000', 'Accounts Payable', 'ذمم الموردين', 'liability'],
+      ['2100', 'GRNI', 'بضاعة مستلمة غير مفوترة', 'liability'],
+      ['3000', 'Retained Earnings', 'الأرباح المبقاة', 'equity'],
+      ['4000', 'Service & Sales Revenue', 'الإيرادات', 'revenue'],
+      ['5000', 'COGS', 'تكلفة المبيعات', 'expense'],
+    ];
+    for (const [code, en, ar, type] of coaB) {
+      await c.query(
+        `INSERT INTO erp.accounts (id, tenant_id, legal_entity_id, code, name_en, name_ar, account_type)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (tenant_id, legal_entity_id, code) DO NOTHING`,
+        [crypto.randomUUID(), SEED_IDS.TENANT_B, SEED_IDS.ENTITY_B1, code, en, ar, type],
+      );
+    }
+    await c.query(
+      `INSERT INTO erp.fiscal_periods (id, tenant_id, legal_entity_id, period_code, start_date, end_date, status)
+       VALUES ($1, $2, $3, '2026-12', '2026-12-01', '2026-12-31', 'open') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.PERIOD_B_DEC, SEED_IDS.TENANT_B, SEED_IDS.ENTITY_B1],
+    );
+    await c.query(
+      `INSERT INTO erp.warehouses (id, tenant_id, legal_entity_id, code, name_en, name_ar)
+       VALUES ($1, $2, $3, 'WH-DXB-01', 'Dubai Central Hub', 'مستودع دبي المركزي') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.WH_B1, SEED_IDS.TENANT_B, SEED_IDS.ENTITY_B1],
+    );
+    await c.query(
+      `INSERT INTO erp.items (id, tenant_id, sku, name_en, name_ar, uom, standard_price)
+       VALUES ($1, $2, 'SKU-SERVER-01', 'Rack Server 2U', 'خادم شبكات 2U', 'EA', 12000.000000) ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.ITEM_B1, SEED_IDS.TENANT_B],
+    );
+    await c.query(
+      `INSERT INTO erp.parties (id, tenant_id, party_type, code, name_en, name_ar, email)
+       VALUES ($1, $2, 'customer', 'CUST-B01', 'Emirates Cloud Co', 'شركة سحابة الإمارات', 'cust1@beta.local') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.CUST_B1, SEED_IDS.TENANT_B],
+    );
+    await c.query(
+      `INSERT INTO erp.parties (id, tenant_id, party_type, code, name_en, name_ar, email)
+       VALUES ($1, $2, 'customer', 'CUST-B02', 'Desert Telecom', 'اتصالات الصحراء', 'cust2@beta.local') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.CUST_B2, SEED_IDS.TENANT_B],
+    );
+    await c.query(
+      `INSERT INTO erp.parties (id, tenant_id, party_type, code, name_en, name_ar, email)
+       VALUES ($1, $2, 'supplier', 'SUPP-B01', 'Global Hardware Supply', 'توريد الأجهزة العالمية', 'supp1@beta.local') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.SUPP_B1, SEED_IDS.TENANT_B],
+    );
+    await c.query(
+      `INSERT INTO erp.portal_accounts (id, tenant_id, user_id, party_id, portal_type, verified)
+       VALUES ($1, $2, $3, $4, 'customer', TRUE) ON CONFLICT (tenant_id, user_id) DO NOTHING`,
+      [crypto.randomUUID(), SEED_IDS.TENANT_B, SEED_IDS.USER_B_CUST1, SEED_IDS.CUST_B1],
+    );
+    await c.query(
+      `INSERT INTO erp.portal_accounts (id, tenant_id, user_id, party_id, portal_type, verified)
+       VALUES ($1, $2, $3, $4, 'supplier', TRUE) ON CONFLICT (tenant_id, user_id) DO NOTHING`,
+      [crypto.randomUUID(), SEED_IDS.TENANT_B, SEED_IDS.USER_B_SUPP1, SEED_IDS.SUPP_B1],
     );
   });
 }

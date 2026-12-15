@@ -1,0 +1,118 @@
+openapi: 3.1.0
+info:
+  title: ERP+ Business Operations & Portals API (Stage 4 — M05, M07, M10, M12, SUP 001)
+  version: 0.4.0
+paths:
+  /v1/erp/hr/leave:
+    post:
+      summary: Submit employee leave request (M05)
+      responses:
+        '201':
+          description: Leave request submitted
+  /v1/erp/hr/leave/{id}/approve:
+    post:
+      summary: Approve leave request with separation of duties (M05)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Leave approved
+  /v1/erp/projects:
+    post:
+      summary: Create project with budget (M07 / FLOW 006)
+      responses:
+        '201':
+          description: Project created
+  /v1/erp/timesheets:
+    post:
+      summary: Submit project timesheet entry (M07)
+      responses:
+        '201':
+          description: Timesheet submitted
+  /v1/erp/timesheets/{id}/approve:
+    post:
+      summary: Approve timesheet entry (M07)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Timesheet approved
+  /v1/erp/timesheets/{id}/bill:
+    post:
+      summary: Bill approved timesheet to GL AR/Revenue; prevents duplicate billing (FLOW 006)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Timesheet billed
+        '409':
+          description: Already billed (duplicate billing blocked)
+  /v1/erp/maintenance/assets:
+    post:
+      summary: Register equipment asset with preventive interval (M10)
+      responses:
+        '201':
+          description: Asset created
+  /v1/erp/maintenance/work-orders:
+    post:
+      summary: Open maintenance work order (M10)
+      responses:
+        '201':
+          description: Work order opened
+  /v1/erp/maintenance/work-orders/{id}/complete:
+    post:
+      summary: Complete work order recording parts, labor, and downtime (M10)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Work order completed
+  /v1/portal/orders:
+    get:
+      summary: Customer portal — returns ONLY linked customer sales orders (POR 001)
+      responses:
+        '200':
+          description: Party-scoped orders
+  /v1/portal/claims:
+    get:
+      summary: Customer portal — returns own claims with internal decision notes stripped (POR 001)
+      responses:
+        '200':
+          description: Party-scoped claims
+    post:
+      summary: Customer portal — submit claim linked strictly to own order (POR 001)
+      responses:
+        '201':
+          description: Claim submitted
+  /v1/portal/purchase-orders:
+    get:
+      summary: Supplier portal — returns ONLY linked supplier POs and bill payment status (POR 002)
+      responses:
+        '200':
+          description: Party-scoped POs and bills
+  /v1/erp/support/tickets:
+    post:
+      summary: Create support ticket in separate commercial vs customer claim queue (SUP 001)
+      responses:
+        '201':
+          description: Ticket created with SLA due timestamp
