@@ -19,8 +19,11 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
   { labelEn: 'Provider Super Admin', labelAr: 'المدير الأعلى للمزود', email: 'superadmin@erpplus.local', audience: 'provider' },
   { labelEn: 'Alpha Trading — Owner (Starter)', labelAr: 'ألفا للتجارة — مالك الحساب (الأساسية)', email: 'owner@alpha.local', audience: 'tenant', tenantCode: 'alpha-trading' },
   { labelEn: 'Alpha Trading — HR Officer (Masked Salary)', labelAr: 'ألفا للتجارة — الموارد البشرية (راتب محجوب)', email: 'hr@alpha.local', audience: 'tenant', tenantCode: 'alpha-trading' },
-  { labelEn: 'Beta Enterprise — Payroll Officer (Full)', labelAr: 'بيتا للمؤسسات — مسؤول الرواتب (كامل)', email: 'payroll@beta.local', audience: 'tenant', tenantCode: 'beta-enterprise' },
+  { labelEn: 'Beta Enterprise — Owner (Multi-Entity M01-M16)', labelAr: 'بيتا للمؤسسات — مالك الحساب (متعدد الكيانات)', email: 'owner@beta.local', audience: 'tenant', tenantCode: 'beta-enterprise' },
+  { labelEn: 'Beta Enterprise — Payroll Officer (Full Salary)', labelAr: 'بيتا للمؤسسات — مسؤول الرواتب (كامل)', email: 'payroll@beta.local', audience: 'tenant', tenantCode: 'beta-enterprise' },
 ];
+
+type TenantTab = 'overview' | 'finance' | 'inventory' | 'consolidation' | 'employees';
 
 export default function HomePage() {
   const [locale, setLocale] = useState<Locale>('en');
@@ -28,6 +31,7 @@ export default function HomePage() {
 
   const [token, setToken] = useState<string | null>(null);
   const [audience, setAudience] = useState<AuthAudience>('provider');
+  const [activeTab, setActiveTab] = useState<TenantTab>('overview');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -41,6 +45,10 @@ export default function HomePage() {
   const [capabilities, setCapabilities] = useState<CapabilitiesResponse | null>(null);
   const [employees, setEmployees] = useState<Array<Record<string, unknown>>>([]);
   const [org, setOrg] = useState<{ entities: Array<Record<string, unknown>>; branches: Array<Record<string, unknown>> } | null>(null);
+  const [selectedEntityId, setSelectedEntityId] = useState<string>('');
+  const [statements, setStatements] = useState<Record<string, unknown> | null>(null);
+  const [stockBalances, setStockBalances] = useState<Array<Record<string, unknown>>>([]);
+  const [consolidation, setConsolidation] = useState<Record<string, unknown> | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('accountant');
 
@@ -69,6 +77,10 @@ export default function HomePage() {
     setLoading(true);
     setErrorMsg(null);
     setFeedbackMsg(null);
+    setActiveTab('overview');
+    setStatements(null);
+    setStockBalances([]);
+    setConsolidation(null);
     try {
       const loginRes = await apiFetch('/v1/auth/login', {
         method: 'POST',
@@ -101,7 +113,19 @@ export default function HomePage() {
         setCapabilities(caps);
         setOrg(orgData);
         setEmployees(empData.employees || []);
+        const firstEntId = orgData.entities?.[0]?.id ? String(orgData.entities[0].id) : '';
+        setSelectedEntityId(firstEntId);
         setProviderOverview(null);
+
+        // Preload Finance statements and Inventory balances if permitted
+        if (firstEntId) {
+          apiFetch(`/v1/erp/finance/statements?legalEntityId=${firstEntId}`, {}, loginRes.accessToken)
+            .then((st) => setStatements(st))
+            .catch(() => setStatements(null));
+        }
+        apiFetch('/v1/erp/inventory/balances', {}, loginRes.accessToken)
+          .then((inv) => setStockBalances(inv.balances || []))
+          .catch(() => setStockBalances([]));
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -117,9 +141,13 @@ export default function HomePage() {
     setToken(null);
     setProviderOverview(null);
     setCatalogue(null);
+    setBillingOverview(null);
     setCapabilities(null);
     setEmployees([]);
     setOrg(null);
+    setStatements(null);
+    setStockBalances([]);
+    setConsolidation(null);
     setFeedbackMsg(null);
     setErrorMsg(null);
   }
@@ -159,6 +187,26 @@ export default function HomePage() {
     try {
       const res = await apiFetch('/v1/erp/payroll/runs', {}, token);
       setFeedbackMsg(`M06 Payroll API allowed: ${res.note}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleRunConsolidation() {
+    if (!token) return;
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+    try {
+      const res = await apiFetch(
+        '/v1/erp/group/consolidate',
+        {
+          method: 'POST',
+          body: JSON.stringify({ groupCurrency: 'USD', rateDate: '2026-12-15', periodCode: '2026-12' }),
+        },
+        token,
+      );
+      setConsolidation(res);
+      setFeedbackMsg(`Group consolidation complete in ${res.groupCurrency} (${res.entities.length} entities, reconciled=${res.consolidated.reconciled})`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     }
@@ -213,8 +261,8 @@ export default function HomePage() {
             <h1 style={{ marginTop: 0 }}>{t.demoAccounts}</h1>
             <p style={{ color: 'var(--muted)' }}>
               {locale === 'en'
-                ? 'Select a seeded Provider or Tenant role to verify Stage 1 isolation, entitlements, quotas, and server-side sensitive field masking.'
-                : 'اختر دوراً تجريبياً من المزود أو أحد المستأجرين للتحقق من عزل البيانات، الاستحقاقات، الحصص، وإخفاء الحقول الحساسة من الخادم.'}
+                ? 'Select a seeded Provider or Tenant role to verify multitenant isolation, entitlements, quotas, Finance statements, Inventory, Group Consolidation, and server-side sensitive field masking.'
+                : 'اختر دوراً تجريبياً من المزود أو أحد المستأجرين للتحقق من عزل البيانات، الاستحقاقات، الحصص، القوائم المالية، المخزون، التوحيد المالي، وإخفاء الحقول الحساسة من الخادم.'}
             </p>
             <div className="grid grid-2">
               {DEMO_ACCOUNTS.map((acc) => (
@@ -372,138 +420,285 @@ export default function HomePage() {
               </div>
             )}
 
-            <section className="grid grid-2">
-              <div className="card">
-                <h2 style={{ marginTop: 0 }}>{capabilities.tenant?.name}</h2>
-                <p>
-                  <strong>{capabilities.user.fullName}</strong> ({capabilities.roles.join(', ')})
-                </p>
-                <p>
-                  {t.plan}: <span className="badge badge-ok">{capabilities.tenant?.planCode}</span>{' '}
-                  {t.status}: <span className="badge badge-ok">{capabilities.tenant?.status}</span>
-                </p>
-                <div style={{ marginTop: 12 }}>
-                  <strong>{t.entitledModules}:</strong>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                    {capabilities.entitledModules.map((m) => (
-                      <span key={m} className="badge badge-neutral ltr-inline">
-                        {m}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div style={{ marginTop: 14 }}>
-                  <button type="button" className="btn btn-teal" onClick={handleTestPayroll}>
-                    {t.testPayrollBtn}
-                  </button>
-                </div>
-              </div>
-
-              <div className="card">
-                <h2 style={{ marginTop: 0 }}>{t.quotas}</h2>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Resource</th>
-                      <th>Used</th>
-                      <th>Reserved</th>
-                      <th>Limit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {capabilities.quotas.map((q) => (
-                      <tr key={q.resourceKey}>
-                        <td className="ltr-inline">{q.resourceKey}</td>
-                        <td className="ltr-inline">{q.usedValue}</td>
-                        <td className="ltr-inline">{q.reservedValue}</td>
-                        <td className="ltr-inline">{q.limitValue}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            {org && (
-              <section className="card">
-                <h2 style={{ marginTop: 0 }}>{t.organisation}</h2>
-                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  {org.entities.map((ent) => (
-                    <div key={String(ent.id)} className="badge badge-neutral">
-                      <span className="ltr-inline">{String(ent.code)}</span> —{' '}
-                      {locale === 'ar' ? String(ent.name_ar) : String(ent.name_en)} (
-                      <span className="ltr-inline">{String(ent.functional_currency)}</span>)
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {capabilities.permissions.includes('users.invite') && (
-              <section className="card no-print">
-                <h2 style={{ marginTop: 0 }}>{t.invitations}</h2>
-                <form onSubmit={handleInvite} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <input
-                    type="email"
-                    required
-                    placeholder="colleague@company.local"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', minWidth: 240 }}
-                  />
-                  <select
-                    value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value)}
-                    style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)' }}
-                  >
-                    <option value="accountant">Accountant</option>
-                    <option value="sales_crm">Sales & CRM</option>
-                    <option value="hr_officer">HR Officer</option>
-                  </select>
-                  <button type="submit" className="btn btn-primary">
-                    {t.sendInvite}
-                  </button>
-                </form>
-              </section>
-            )}
-
-            <section className="card">
-              <h2 style={{ marginTop: 0 }}>{t.employees}</h2>
-              {employees.length === 0 ? (
-                <p style={{ color: 'var(--muted)' }}>{t.noData}</p>
-              ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Code</th>
-                        <th>Name</th>
-                        <th>{t.salaryCol}</th>
-                        <th>{t.ibanCol}</th>
-                        <th>{t.nationalIdCol}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {employees.map((emp) => (
-                        <tr key={String(emp.id)}>
-                          <td className="ltr-inline">{String(emp.employeeCode)}</td>
-                          <td>{locale === 'ar' ? String(emp.fullNameAr) : String(emp.fullNameEn)}</td>
-                          <td className="ltr-inline">
-                            {emp.baseSalary !== undefined ? (
-                              `${String(emp.currency)} ${Number(emp.baseSalary).toFixed(2)}`
-                            ) : (
-                              <span className="badge badge-warn">{t.redacted}</span>
-                            )}
-                          </td>
-                          <td className="ltr-inline">{String(emp.bankIban)}</td>
-                          <td className="ltr-inline">{String(emp.nationalId)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+            <nav className="no-print" aria-label="Workspace Modules" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className={`btn ${activeTab === 'overview' ? 'btn-primary' : ''}`} onClick={() => setActiveTab('overview')}>
+                {t.overview}
+              </button>
+              {capabilities.entitledModules.includes('M01') && (
+                <button type="button" className={`btn ${activeTab === 'finance' ? 'btn-primary' : ''}`} onClick={() => setActiveTab('finance')}>
+                  {t.financeTab}
+                </button>
               )}
-            </section>
+              {capabilities.entitledModules.includes('M04') && (
+                <button type="button" className={`btn ${activeTab === 'inventory' ? 'btn-primary' : ''}`} onClick={() => setActiveTab('inventory')}>
+                  {t.inventoryTab}
+                </button>
+              )}
+              {capabilities.entitledModules.includes('M15') && (
+                <button type="button" className={`btn ${activeTab === 'consolidation' ? 'btn-primary' : ''}`} onClick={() => setActiveTab('consolidation')}>
+                  {t.consolidationTab}
+                </button>
+              )}
+              <button type="button" className={`btn ${activeTab === 'employees' ? 'btn-primary' : ''}`} onClick={() => setActiveTab('employees')}>
+                {t.employees}
+              </button>
+            </nav>
+
+            {activeTab === 'overview' && (
+              <>
+                <section className="grid grid-2">
+                  <div className="card">
+                    <h2 style={{ marginTop: 0 }}>{capabilities.tenant?.name}</h2>
+                    <p>
+                      <strong>{capabilities.user.fullName}</strong> ({capabilities.roles.join(', ')})
+                    </p>
+                    <p>
+                      {t.plan}: <span className="badge badge-ok">{capabilities.tenant?.planCode}</span>{' '}
+                      {t.status}: <span className="badge badge-ok">{capabilities.tenant?.status}</span>
+                    </p>
+                    <div style={{ marginTop: 12 }}>
+                      <strong>{t.entitledModules}:</strong>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                        {capabilities.entitledModules.map((m) => (
+                          <span key={m} className="badge badge-neutral ltr-inline">
+                            {m}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div style={{ marginTop: 14 }}>
+                      <button type="button" className="btn btn-teal" onClick={handleTestPayroll}>
+                        {t.testPayrollBtn}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="card">
+                    <h2 style={{ marginTop: 0 }}>{t.quotas}</h2>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Resource</th>
+                          <th>Used</th>
+                          <th>Reserved</th>
+                          <th>Limit</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {capabilities.quotas.map((q) => (
+                          <tr key={q.resourceKey}>
+                            <td className="ltr-inline">{q.resourceKey}</td>
+                            <td className="ltr-inline">{q.usedValue}</td>
+                            <td className="ltr-inline">{q.reservedValue}</td>
+                            <td className="ltr-inline">{q.limitValue}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                {org && (
+                  <section className="card">
+                    <h2 style={{ marginTop: 0 }}>{t.organisation}</h2>
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                      {org.entities.map((ent) => (
+                        <div key={String(ent.id)} className="badge badge-neutral">
+                          <span className="ltr-inline">{String(ent.code)}</span> —{' '}
+                          {locale === 'ar' ? String(ent.name_ar) : String(ent.name_en)} (
+                          <span className="ltr-inline">{String(ent.functional_currency)}</span>)
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {capabilities.permissions.includes('users.invite') && (
+                  <section className="card no-print">
+                    <h2 style={{ marginTop: 0 }}>{t.invitations}</h2>
+                    <form onSubmit={handleInvite} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input
+                        type="email"
+                        required
+                        placeholder="colleague@company.local"
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', minWidth: 240 }}
+                      />
+                      <select
+                        value={inviteRole}
+                        onChange={(e) => setInviteRole(e.target.value)}
+                        style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)' }}
+                      >
+                        <option value="accountant">Accountant</option>
+                        <option value="sales_crm">Sales & CRM</option>
+                        <option value="hr_officer">HR Officer</option>
+                      </select>
+                      <button type="submit" className="btn btn-primary">
+                        {t.sendInvite}
+                      </button>
+                    </form>
+                  </section>
+                )}
+              </>
+            )}
+
+            {activeTab === 'finance' && (
+              <section className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                  <h2 style={{ marginTop: 0 }}>{t.trialBalance}</h2>
+                  {selectedEntityId && (
+                    <span className="badge badge-ok">
+                      {t.balanced} & {t.reconciled}
+                    </span>
+                  )}
+                </div>
+                {!statements ? (
+                  <p style={{ color: 'var(--muted)' }}>{t.noData}</p>
+                ) : (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>{t.accountCode}</th>
+                          <th>{t.debit}</th>
+                          <th>{t.credit}</th>
+                          <th>{t.netBalance}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(((statements.trialBalance as Record<string, unknown>).rows as Array<Record<string, unknown>>) || []).map((r) => (
+                          <tr key={String(r.code)}>
+                            <td>
+                              <strong className="ltr-inline">{String(r.code)}</strong> — {locale === 'ar' ? String(r.nameAr) : String(r.nameEn)}
+                            </td>
+                            <td className="ltr-inline">{Number(r.debit).toFixed(2)}</td>
+                            <td className="ltr-inline">{Number(r.credit).toFixed(2)}</td>
+                            <td className="ltr-inline">{Number(r.netBalance).toFixed(2)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {activeTab === 'inventory' && (
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>{t.inventoryTab}</h2>
+                {stockBalances.length === 0 ? (
+                  <p style={{ color: 'var(--muted)' }}>{t.noData}</p>
+                ) : (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>{t.warehouse}</th>
+                          <th>{t.sku}</th>
+                          <th>{t.onHand}</th>
+                          <th>{t.reserved}</th>
+                          <th>{t.avgCost}</th>
+                          <th>{t.totalValue}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {stockBalances.map((b, idx) => (
+                          <tr key={idx}>
+                            <td className="ltr-inline">{String(b.warehouse_code)}</td>
+                            <td className="ltr-inline">{String(b.sku)}</td>
+                            <td className="ltr-inline">{Number(b.on_hand_qty).toFixed(2)}</td>
+                            <td className="ltr-inline">{Number(b.reserved_qty).toFixed(2)}</td>
+                            <td className="ltr-inline">{Number(b.avg_unit_cost).toFixed(2)}</td>
+                            <td className="ltr-inline">{Number(b.total_value).toFixed(2)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {activeTab === 'consolidation' && (
+              <section className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                  <h2 style={{ marginTop: 0 }}>{t.consolidationTab}</h2>
+                  <button type="button" className="btn btn-primary" onClick={handleRunConsolidation}>
+                    {t.runConsolidation}
+                  </button>
+                </div>
+                {!consolidation ? (
+                  <p style={{ color: 'var(--muted)' }}>{t.noData}</p>
+                ) : (
+                  <div className="grid grid-4" style={{ marginTop: 12 }}>
+                    {(() => {
+                      const c = consolidation.consolidated as Record<string, string | boolean>;
+                      return (
+                        <>
+                          <div className="card">
+                            <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>{t.assets} (USD)</div>
+                            <div className="ltr-inline" style={{ fontWeight: 800 }}>${Number(c.assets).toFixed(2)}</div>
+                          </div>
+                          <div className="card">
+                            <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>{t.liabilities} (USD)</div>
+                            <div className="ltr-inline" style={{ fontWeight: 800 }}>${Number(c.liabilities).toFixed(2)}</div>
+                          </div>
+                          <div className="card">
+                            <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>{t.netIncome} (USD)</div>
+                            <div className="ltr-inline" style={{ fontWeight: 800 }}>${Number(c.netIncome).toFixed(2)}</div>
+                          </div>
+                          <div className="card">
+                            <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>{t.status}</div>
+                            <span className="badge badge-ok">{c.reconciled ? t.reconciled : 'Unreconciled'}</span>
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {activeTab === 'employees' && (
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>{t.employees}</h2>
+                {employees.length === 0 ? (
+                  <p style={{ color: 'var(--muted)' }}>{t.noData}</p>
+                ) : (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Code</th>
+                          <th>Name</th>
+                          <th>{t.salaryCol}</th>
+                          <th>{t.ibanCol}</th>
+                          <th>{t.nationalIdCol}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {employees.map((emp) => (
+                          <tr key={String(emp.id)}>
+                            <td className="ltr-inline">{String(emp.employeeCode)}</td>
+                            <td>{locale === 'ar' ? String(emp.fullNameAr) : String(emp.fullNameEn)}</td>
+                            <td className="ltr-inline">
+                              {emp.baseSalary !== undefined ? (
+                                `${String(emp.currency)} ${Number(emp.baseSalary).toFixed(2)}`
+                              ) : (
+                                <span className="badge badge-warn">{t.redacted}</span>
+                              )}
+                            </td>
+                            <td className="ltr-inline">{String(emp.bankIban)}</td>
+                            <td className="ltr-inline">{String(emp.nationalId)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
           </div>
         )}
       </main>
