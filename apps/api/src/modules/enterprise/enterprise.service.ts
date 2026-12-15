@@ -50,6 +50,9 @@ export class EnterpriseService {
     if (!['ar_ap_balance', 'revenue_expense'].includes(input.eliminationType)) {
       throw new DomainException('VALIDATION_ERROR', 'Invalid eliminationType', HttpStatus.BAD_REQUEST);
     }
+    if (!input.periodCode?.trim() || !input.description?.trim()) {
+      throw new DomainException('VALIDATION_ERROR', 'periodCode and description are required', HttpStatus.BAD_REQUEST);
+    }
     const amtMicros = parseDecimalToMicros(input.amount);
     if (amtMicros <= 0n) {
       throw new DomainException('VALIDATION_ERROR', 'Elimination amount must be > 0', HttpStatus.BAD_REQUEST);
@@ -57,10 +60,17 @@ export class EnterpriseService {
 
     const id = crypto.randomUUID();
     await this.db.withTenantTx(actor.tenantId, async (tc) => {
+      const entCheck = await tc.query<{ id: string }>(
+        'SELECT id FROM erp.legal_entities WHERE id IN ($1, $2)',
+        [input.fromEntityId, input.toEntityId],
+      );
+      if (entCheck.rows.length !== 2) {
+        throw new DomainException('NOT_FOUND', 'One or both legal entities not found in tenant', HttpStatus.NOT_FOUND);
+      }
       await tc.query(
         `INSERT INTO erp.intercompany_eliminations (id, tenant_id, from_entity_id, to_entity_id, elimination_type, group_currency, amount, period_code, description, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [id, actor.tenantId, input.fromEntityId, input.toEntityId, input.eliminationType, input.groupCurrency || 'USD', formatMicrosToDecimal(amtMicros), input.periodCode, input.description, actor.userId],
+        [id, actor.tenantId, input.fromEntityId, input.toEntityId, input.eliminationType, input.groupCurrency || 'USD', formatMicrosToDecimal(amtMicros), input.periodCode.trim(), input.description.trim(), actor.userId],
       );
     });
     return { id, eliminationType: input.eliminationType, amount: formatMicrosToDecimal(amtMicros), groupCurrency: input.groupCurrency || 'USD' };
@@ -222,12 +232,25 @@ export class EnterpriseService {
     if (!input.providerName?.trim() || !input.issuerUrl?.startsWith('https://') || !input.clientId?.trim()) {
       throw new DomainException('VALIDATION_ERROR', 'providerName, HTTPS issuerUrl, and clientId are required', HttpStatus.BAD_REQUEST);
     }
+    if (!['oidc', 'saml'].includes(input.protocol)) {
+      throw new DomainException('VALIDATION_ERROR', `Invalid SSO protocol: ${input.protocol}`, HttpStatus.BAD_REQUEST);
+    }
+    if (!Array.isArray(input.allowedDomains) || input.allowedDomains.length === 0 || input.allowedDomains.some((d) => !d || d.includes('*'))) {
+      throw new DomainException('VALIDATION_ERROR', 'allowedDomains must be a non-empty list of explicit domains (wildcards forbidden)', HttpStatus.BAD_REQUEST);
+    }
     const id = crypto.randomUUID();
     await this.db.withTenantTx(actor.tenantId, async (tc) => {
+      const dup = await tc.query<{ id: string }>(
+        'SELECT id FROM erp.sso_providers WHERE provider_name = $1',
+        [input.providerName.trim()],
+      );
+      if (dup.rows.length > 0) {
+        throw new DomainException('REVISION_CONFLICT', `SSO provider ${input.providerName} already exists`, HttpStatus.CONFLICT);
+      }
       await tc.query(
         `INSERT INTO erp.sso_providers (id, tenant_id, provider_name, protocol, issuer_url, client_id, allowed_domains, enforce_sso, is_active)
          VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, TRUE)`,
-        [id, actor.tenantId, input.providerName.trim(), input.protocol, input.issuerUrl.trim(), input.clientId.trim(), JSON.stringify(input.allowedDomains || []), Boolean(input.enforceSso)],
+        [id, actor.tenantId, input.providerName.trim(), input.protocol, input.issuerUrl.trim(), input.clientId.trim(), JSON.stringify(input.allowedDomains), Boolean(input.enforceSso)],
       );
     });
     return { id, providerName: input.providerName.trim(), protocol: input.protocol, enforceSso: Boolean(input.enforceSso) };
@@ -250,6 +273,14 @@ export class EnterpriseService {
     }
 
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
+      const existingBatch = await tc.query<{ id: string }>(
+        'SELECT id FROM erp.migration_batches WHERE batch_key = $1',
+        [input.batchKey.trim()],
+      );
+      if (existingBatch.rows.length > 0) {
+        throw new DomainException('REVISION_CONFLICT', `Migration batchKey ${input.batchKey} already exists`, HttpStatus.CONFLICT);
+      }
+
       const errors: string[] = [];
       const seenAccounts = new Set<string>();
       let totalDebit = 0n;
@@ -269,8 +300,13 @@ export class EnterpriseService {
         if (acc.rows.length === 0) {
           errors.push(`Row ${i + 1}: Unknown accountCode ${row.accountCode}`);
         }
-        totalDebit += parseDecimalToMicros(row.debit || '0');
-        totalCredit += parseDecimalToMicros(row.credit || '0');
+        const dr = parseDecimalToMicros(row.debit || '0');
+        const cr = parseDecimalToMicros(row.credit || '0');
+        if (dr < 0n || cr < 0n) {
+          errors.push(`Row ${i + 1}: Negative debit or credit is not allowed`);
+        }
+        totalDebit += dr;
+        totalCredit += cr;
       }
 
       if (totalDebit !== totalCredit) {
@@ -314,8 +350,8 @@ export class EnterpriseService {
     batchId: string,
     input: { postingDate: string; currency: string; rows: Array<{ accountCode: string; debit?: string; credit?: string }> },
   ) {
-    if (!UUID_REGEX.test(batchId)) {
-      throw new DomainException('VALIDATION_ERROR', 'Invalid batchId', HttpStatus.BAD_REQUEST);
+    if (!UUID_REGEX.test(batchId) || !/^\d{4}-\d{2}-\d{2}$/.test(input.postingDate || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'Valid batchId and postingDate (YYYY-MM-DD) are required', HttpStatus.BAD_REQUEST);
     }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
       const bRes = await tc.query<{ id: string; legal_entity_id: string; batch_key: string; status: string; total_debit: string; total_credit: string }>(
@@ -326,6 +362,24 @@ export class EnterpriseService {
       const batch = bRes.rows[0];
       if (batch.status !== 'dry_run_passed') {
         throw new DomainException('REVISION_CONFLICT', `Batch cannot be committed from status ${batch.status}`, HttpStatus.CONFLICT);
+      }
+
+      // Guard against commit payload tampering after dry-run approval (AT11)
+      let commitDebit = 0n;
+      let commitCredit = 0n;
+      for (const r of input.rows || []) {
+        commitDebit += parseDecimalToMicros(r.debit || '0');
+        commitCredit += parseDecimalToMicros(r.credit || '0');
+      }
+      if (
+        commitDebit !== parseDecimalToMicros(batch.total_debit) ||
+        commitCredit !== parseDecimalToMicros(batch.total_credit)
+      ) {
+        throw new DomainException(
+          'REVISION_CONFLICT',
+          'Commit payload totals do not match approved dry-run batch totals',
+          HttpStatus.CONFLICT,
+        );
       }
 
       const journal = await this.posting.postJournalInTx(tc, {
