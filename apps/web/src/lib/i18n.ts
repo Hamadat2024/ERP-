@@ -41,6 +41,9 @@ export const DICTIONARY: Record<Locale, Record<string, string>> = {
     noData: 'No records available.',
     accessDenied: 'Access Denied',
     testPayrollBtn: 'Test M06 Payroll API (Entitlement Gate)',
+    billingAging: 'Billing & Collections Aging (Sandbox)',
+    billingInvoices: 'Subscription Invoices',
+    refundsTitle: 'Refund Approvals',
   },
   ar: {
     brandTagline: 'منصة تخطيط موارد المؤسسات متعددة المستأجرين',
@@ -82,5 +85,8 @@ export const DICTIONARY: Record<Locale, Record<string, string>> = {
     noData: 'لا توجد سجلات متاحة.',
     accessDenied: 'تم رفض الوصول',
     testPayrollBtn: 'اختبار واجهة الرواتب M06 (بوابة الاستحقاق)',
+    billingAging: 'الفوترة وأعمار الذمم (بيئة تجريبية)',
+    billingInvoices: 'فواتير الاشتراك',
+    refundsTitle: 'موافقات الاسترداد',
   },
 };

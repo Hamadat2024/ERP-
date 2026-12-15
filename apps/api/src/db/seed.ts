@@ -24,6 +24,8 @@ export const SEED_IDS = {
   PROVIDER_SUB_MGR: '10000000-0000-4000-8000-000000000002',
   PROVIDER_SUPPORT: '10000000-0000-4000-8000-000000000003',
   PROVIDER_AUDITOR: '10000000-0000-4000-8000-000000000004',
+  PROVIDER_BILLING_OP: '10000000-0000-4000-8000-000000000005',
+  PROVIDER_BILLING_APPROVER: '10000000-0000-4000-8000-000000000006',
 
   // Plans & Versions
   PLAN_STARTER: '20000000-0000-4000-8000-000000000001',
@@ -167,8 +169,8 @@ export async function runSeed(db: DatabaseService): Promise<void> {
   await db.withControlTx(async (c) => {
     // 1. Provider Roles
     const providerRoles = [
-      ['provider_super_admin', 'Provider Super Admin', 'المدير الأعلى للمزود', ['control.overview', 'control.tenants.manage', 'control.catalogue.manage', 'control.subscriptions.manage', 'control.support.manage', 'control.audit.read', 'control.kill_switches.manage']],
-      ['subscription_manager', 'Subscription Manager', 'مدير الاشتراكات', ['control.overview', 'control.catalogue.manage', 'control.subscriptions.manage', 'control.tenants.manage']],
+      ['provider_super_admin', 'Provider Super Admin', 'المدير الأعلى للمزود', ['control.overview', 'control.tenants.manage', 'control.catalogue.manage', 'control.subscriptions.manage', 'control.support.manage', 'control.audit.read', 'control.kill_switches.manage', 'control.billing.read', 'control.billing.prepare', 'control.billing.approve']],
+      ['subscription_manager', 'Subscription Manager', 'مدير الاشتراكات', ['control.overview', 'control.catalogue.manage', 'control.subscriptions.manage', 'control.tenants.manage', 'control.billing.read']],
       ['billing_operator', 'Billing Operator', 'مشغل الفوترة', ['control.overview', 'control.billing.read', 'control.billing.prepare']],
       ['billing_approver', 'Billing Approver', 'معتمد الفوترة', ['control.overview', 'control.billing.read', 'control.billing.approve']],
       ['support_agent', 'Support Agent', 'وكيل الدعم', ['control.overview', 'control.support.use']],
@@ -307,6 +309,8 @@ export async function runSeed(db: DatabaseService): Promise<void> {
       [SEED_IDS.PROVIDER_SUB_MGR, 'submgr@erpplus.local', 'Tariq Hassan (Subscription Manager)'],
       [SEED_IDS.PROVIDER_SUPPORT, 'support@erpplus.local', 'Omar Saleh (Support Agent)'],
       [SEED_IDS.PROVIDER_AUDITOR, 'auditor@erpplus.local', 'Lina Farouk (Provider Auditor)'],
+      [SEED_IDS.PROVIDER_BILLING_OP, 'billingop@erpplus.local', 'Maged Sami (Billing Operator)'],
+      [SEED_IDS.PROVIDER_BILLING_APPROVER, 'billingapprover@erpplus.local', 'Salma Adel (Billing Approver)'],
       [SEED_IDS.USER_A_OWNER, 'owner@alpha.local', 'Khaled Al-Harbi (Alpha Owner)'],
       [SEED_IDS.USER_A_HR, 'hr@alpha.local', 'Sara Al-Qahtani (Alpha HR)'],
       [SEED_IDS.USER_A_SALES, 'sales@alpha.local', 'Youssef Nabil (Alpha Sales)'],
@@ -330,6 +334,8 @@ export async function runSeed(db: DatabaseService): Promise<void> {
       [SEED_IDS.PROVIDER_SUB_MGR, 'subscription_manager'],
       [SEED_IDS.PROVIDER_SUPPORT, 'support_agent'],
       [SEED_IDS.PROVIDER_AUDITOR, 'provider_auditor'],
+      [SEED_IDS.PROVIDER_BILLING_OP, 'billing_operator'],
+      [SEED_IDS.PROVIDER_BILLING_APPROVER, 'billing_approver'],
     ];
     for (const [uid, role] of providerMembers) {
       await c.query(

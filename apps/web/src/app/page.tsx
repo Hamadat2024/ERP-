@@ -35,6 +35,7 @@ export default function HomePage() {
   // Provider state
   const [providerOverview, setProviderOverview] = useState<Record<string, unknown> | null>(null);
   const [catalogue, setCatalogue] = useState<Record<string, unknown> | null>(null);
+  const [billingOverview, setBillingOverview] = useState<Record<string, unknown> | null>(null);
 
   // Tenant state
   const [capabilities, setCapabilities] = useState<CapabilitiesResponse | null>(null);
@@ -82,12 +83,14 @@ export default function HomePage() {
       setAudience(acc.audience);
 
       if (acc.audience === 'provider') {
-        const [ov, cat] = await Promise.all([
+        const [ov, cat, bill] = await Promise.all([
           apiFetch('/v1/control/overview', {}, loginRes.accessToken),
           apiFetch('/v1/control/catalogue', {}, loginRes.accessToken),
+          apiFetch('/v1/control/billing/overview', {}, loginRes.accessToken).catch(() => null),
         ]);
         setProviderOverview(ov);
         setCatalogue(cat);
+        setBillingOverview(bill);
         setCapabilities(null);
       } else {
         const [caps, orgData, empData] = await Promise.all([
@@ -294,6 +297,23 @@ export default function HomePage() {
                 </table>
               </div>
             </section>
+
+            {billingOverview && (
+              <section className="card">
+                <h2 style={{ marginTop: 0 }}>{t.billingAging}</h2>
+                {(() => {
+                  const aging = billingOverview.agingBuckets as Record<string, string>;
+                  return (
+                    <div className="grid grid-4" style={{ marginBottom: 12 }}>
+                      <div className="badge badge-ok ltr-inline">Current: ${Number(aging.current).toFixed(2)}</div>
+                      <div className="badge badge-warn ltr-inline">1-30d: ${Number(aging.days_1_30).toFixed(2)}</div>
+                      <div className="badge badge-warn ltr-inline">31-60d: ${Number(aging.days_31_60).toFixed(2)}</div>
+                      <div className="badge badge-danger ltr-inline">60+d: ${(Number(aging.days_61_90) + Number(aging.days_90_plus)).toFixed(2)}</div>
+                    </div>
+                  );
+                })()}
+              </section>
+            )}
 
             {catalogue && (
               <section className="card" id="modules">

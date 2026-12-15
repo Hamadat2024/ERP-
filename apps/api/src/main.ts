@@ -7,7 +7,7 @@ import { runMigrations } from './db/migrator';
 import { runSeed } from './db/seed';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   applySecurityHardening(app);
   app.enableCors({
     origin: process.env.WEB_ORIGIN || 'http://localhost:3000',

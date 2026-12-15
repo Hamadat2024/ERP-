@@ -1,0 +1,106 @@
+openapi: 3.1.0
+info:
+  title: ERP+ Subscription Commerce API (Stage 2)
+  version: 0.2.0
+  description: >
+    Provider billing, receipts, manual bank transfer dual approval, refunds with cumulative
+    receipt bounds, verified raw-body HMAC webhook inbox, transactional outbox, dunning,
+    and settlement reconciliation (SUB 001-005, PAY 001-004).
+paths:
+  /v1/control/billing/overview:
+    get:
+      summary: Provider billing overview with aging buckets, invoices, receipts, refunds, disputes (PAY 004)
+      responses:
+        '200':
+          description: Billing overview payload
+  /v1/control/billing/invoices:
+    post:
+      summary: Create provider invoice with NUMERIC(20,6) decimal line items (PAY 001)
+      responses:
+        '201':
+          description: Invoice created
+  /v1/control/billing/bank-transfers:
+    post:
+      summary: Submit manual bank transfer receipt with evidence for separate approval (PAY 001)
+      responses:
+        '201':
+          description: Pending approval receipt created
+  /v1/control/billing/bank-transfers/{receiptId}/approve:
+    post:
+      summary: Approve manual bank transfer (separation of duties enforced) and activate service (SUB 003)
+      parameters:
+        - name: receiptId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Receipt verified, allocated, and subscription activated
+  /v1/control/refunds:
+    post:
+      summary: Request partial or full refund linked to verified receipt (PAY 003 / AT09)
+      responses:
+        '201':
+          description: Refund requested
+        '409':
+          description: Cumulative refund exceeds original receipt
+  /v1/control/refunds/{id}/approve:
+    post:
+      summary: Approve and submit refund via PaymentAdapter with stable idempotency key (PAY 003 / AT09)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Refund submitted and reconciled
+  /v1/control/subscriptions/{id}/cancel-at-period-end:
+    post:
+      summary: Schedule cancellation at period end while preserving paid access (SUB 005)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Scheduled cancellation recorded
+  /v1/control/billing/dunning/run:
+    post:
+      summary: Run deterministic dunning & lifecycle state transitions (SUB 004 / AT08)
+      responses:
+        '201':
+          description: State transitions applied and caches invalidated
+  /v1/control/billing/reconcile:
+    post:
+      summary: Reconcile provider settlement records against verified receipts (PAY 002)
+      responses:
+        '201':
+          description: Reconciliation report
+  /v1/webhooks/{provider}:
+    post:
+      summary: Verified webhook inbox (raw-body HMAC-SHA256, deduplication, out-of-order protection) (AT03 / AT09)
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Event processed, duplicate_ignored, or ignored_stale
+        '401':
+          description: Invalid webhook signature
+  /v1/erp/billing/invoices:
+    get:
+      summary: Tenant subscription invoices (explicitly allowed even when suspended under SUB 004)
+      responses:
+        '200':
+          description: Tenant billing invoices

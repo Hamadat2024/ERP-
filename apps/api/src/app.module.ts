@@ -7,6 +7,9 @@ import { ControlService } from './modules/control/control.service';
 import { ControlController } from './modules/control/control.controller';
 import { TenantService } from './modules/tenant/tenant.service';
 import { TenantController } from './modules/tenant/tenant.controller';
+import { SandboxPaymentAdapter } from './modules/billing/payment-adapter';
+import { BillingService } from './modules/billing/billing.service';
+import { BillingController } from './modules/billing/billing.controller';
 
 @Controller('health')
 class HealthController {
@@ -18,14 +21,14 @@ class HealthController {
       service: 'erp-plus-api',
       status: 'ok',
       dbEngine: this.db.getEngineMode(),
-      stage: 'Stage 1 Foundation',
+      stage: 'Stage 2 Subscription Commerce',
     };
   }
 }
 
 @Module({
-  controllers: [HealthController, AuthController, ControlController, TenantController],
-  providers: [DatabaseService, AuthService, PolicyService, ControlService, TenantService],
-  exports: [DatabaseService, AuthService, PolicyService, ControlService, TenantService],
+  controllers: [HealthController, AuthController, ControlController, TenantController, BillingController],
+  providers: [DatabaseService, AuthService, PolicyService, ControlService, TenantService, SandboxPaymentAdapter, BillingService],
+  exports: [DatabaseService, AuthService, PolicyService, ControlService, TenantService, SandboxPaymentAdapter, BillingService],
 })
 export class AppModule {}
