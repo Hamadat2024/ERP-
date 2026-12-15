@@ -1,0 +1,142 @@
+openapi: 3.1.0
+info:
+  title: ERP+ Core ERP API — M01 Finance, M02 Sales, M03 Procurement, M04 Inventory (Stage 3)
+  version: 0.3.0
+paths:
+  /v1/erp/journals:
+    post:
+      summary: Post balanced double-entry journal in open fiscal period (FIN 001-003 / AT05)
+      responses:
+        '201':
+          description: Journal posted
+        '409':
+          description: PERIOD_CLOSED or duplicate source REVISION_CONFLICT
+  /v1/erp/journals/{id}/reverse:
+    post:
+      summary: Create linked counter-journal reversing an immutable posted journal (FIN 002)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Reversal journal posted
+  /v1/erp/periods/{id}/close:
+    post:
+      summary: Close fiscal period to block backdated postings
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Period closed
+  /v1/erp/periods/{id}/reopen:
+    post:
+      summary: Authorised period reopen with mandatory audit reason
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Period reopened
+  /v1/erp/finance/statements:
+    get:
+      summary: Reconciled Trial Balance, Income Statement, and Balance Sheet (FIN 005)
+      responses:
+        '200':
+          description: Reconciled financial statements
+  /v1/erp/inventory/receive:
+    post:
+      summary: Receive stock with weighted average valuation & atomic GL posting (FLOW 003)
+      responses:
+        '201':
+          description: Stock received and posted
+  /v1/erp/inventory/reserve:
+    post:
+      summary: Atomic stock reservation preventing negative stock & concurrent over-allocation (FLOW 003)
+      responses:
+        '201':
+          description: Stock reserved
+        '409':
+          description: Insufficient available stock
+  /v1/erp/inventory/balances:
+    get:
+      summary: Warehouse stock balances and weighted average valuation
+      responses:
+        '200':
+          description: Stock balances
+  /v1/erp/sales-orders:
+    post:
+      summary: Create approved sales order with optional atomic stock reservation (FLOW 001)
+      responses:
+        '201':
+          description: Sales order created
+  /v1/erp/sales-orders/{id}/deliver:
+    post:
+      summary: Partial or full delivery with atomic stock issue, COGS, and AR/Revenue posting (FLOW 001)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Delivery posted
+  /v1/erp/sales-orders/{id}/return:
+    post:
+      summary: Customer return validated against delivered quantity with stock & GL reversals (FLOW 001)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Return posted
+  /v1/erp/purchase-orders:
+    post:
+      summary: Create approved purchase order with configurable price tolerance (FLOW 002)
+      responses:
+        '201':
+          description: Purchase order created
+  /v1/erp/purchase-orders/{id}/receive:
+    post:
+      summary: Partial or full goods receipt with weighted average cost & Inventory/GRNI posting (FLOW 002 / AT06)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Goods receipt posted
+  /v1/erp/purchase-orders/{id}/bills:
+    post:
+      summary: Record supplier bill with 3-way match tolerance enforcement (FLOW 002 / AT06)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Matched or held with match_exception

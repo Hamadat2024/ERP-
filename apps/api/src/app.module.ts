@@ -10,6 +10,10 @@ import { TenantController } from './modules/tenant/tenant.controller';
 import { SandboxPaymentAdapter } from './modules/billing/payment-adapter';
 import { BillingService } from './modules/billing/billing.service';
 import { BillingController } from './modules/billing/billing.controller';
+import { PostingService } from './modules/finance/posting.service';
+import { InventoryService } from './modules/inventory/inventory.service';
+import { ErpCoreService } from './modules/erp-core/erp-core.service';
+import { ErpCoreController } from './modules/erp-core/erp-core.controller';
 
 @Controller('health')
 class HealthController {
@@ -21,14 +25,36 @@ class HealthController {
       service: 'erp-plus-api',
       status: 'ok',
       dbEngine: this.db.getEngineMode(),
-      stage: 'Stage 2 Subscription Commerce',
+      stage: 'Stage 3 Core ERP (M01-M04)',
     };
   }
 }
 
 @Module({
-  controllers: [HealthController, AuthController, ControlController, TenantController, BillingController],
-  providers: [DatabaseService, AuthService, PolicyService, ControlService, TenantService, SandboxPaymentAdapter, BillingService],
-  exports: [DatabaseService, AuthService, PolicyService, ControlService, TenantService, SandboxPaymentAdapter, BillingService],
+  controllers: [HealthController, AuthController, ControlController, TenantController, BillingController, ErpCoreController],
+  providers: [
+    DatabaseService,
+    AuthService,
+    PolicyService,
+    ControlService,
+    TenantService,
+    SandboxPaymentAdapter,
+    BillingService,
+    PostingService,
+    InventoryService,
+    ErpCoreService,
+  ],
+  exports: [
+    DatabaseService,
+    AuthService,
+    PolicyService,
+    ControlService,
+    TenantService,
+    SandboxPaymentAdapter,
+    BillingService,
+    PostingService,
+    InventoryService,
+    ErpCoreService,
+  ],
 })
 export class AppModule {}

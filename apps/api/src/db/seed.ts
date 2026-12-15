@@ -47,6 +47,11 @@ export const SEED_IDS = {
   USER_A_PORTAL: '34000000-0000-4000-8000-000000000005',
   EMP_A1: '35000000-0000-4000-8000-000000000001',
   EMP_A2: '35000000-0000-4000-8000-000000000002',
+  WH_A1: '36000000-0000-4000-8000-000000000001',
+  ITEM_A1: '37000000-0000-4000-8000-000000000001',
+  CUST_A1: '38000000-0000-4000-8000-000000000001',
+  SUPP_A1: '38000000-0000-4000-8000-000000000002',
+  PERIOD_A_DEC: '39000000-0000-4000-8000-000000000001',
 
   // Tenant B (Enterprise)
   TENANT_B: '40000000-0000-4000-8000-000000000001',
@@ -75,6 +80,8 @@ export const DEFAULT_TENANT_ROLES: Array<{
     permissions: [
       'org.read', 'org.write', 'users.read', 'users.invite', 'users.deactivate',
       'roles.manage', 'subscription.read', 'employees.read', 'exports.create', 'audit.read',
+      'finance.read', 'finance.post', 'finance.approve', 'sales.read', 'sales.write',
+      'procurement.read', 'procurement.write', 'inventory.read', 'inventory.move',
     ],
   },
   {
@@ -492,6 +499,50 @@ export async function runSeed(db: DatabaseService): Promise<void> {
        VALUES ($1, $2, $3, 'EMP-A002', 'Noura Al-Mutairi', 'نورة المطيري', 'Senior Accountant', 15250.500000, 'SAR', 'SA5580000009876543219876', '1045678901', 'Annual checkup cleared')
        ON CONFLICT (id) DO NOTHING`,
       [SEED_IDS.EMP_A2, SEED_IDS.TENANT_A, SEED_IDS.ENTITY_A1],
+    );
+
+    // Stage 3 Core ERP Seeds for Tenant A (COA, Open Period, Warehouse, Item, Customer, Supplier)
+    const coa = [
+      ['1000', 'Cash & Bank', 'النقد والبنك', 'asset'],
+      ['1100', 'Accounts Receivable', 'ذمم العملاء', 'asset'],
+      ['1200', 'Inventory Asset', 'المخزون', 'asset'],
+      ['2000', 'Accounts Payable', 'ذمم الموردين', 'liability'],
+      ['2100', 'Goods Received Not Invoiced (GRNI)', 'بضاعة مستلمة غير مفوترة', 'liability'],
+      ['3000', 'Retained Earnings', 'الأرباح المبقاة', 'equity'],
+      ['4000', 'Sales Revenue', 'إيرادات المبيعات', 'revenue'],
+      ['5000', 'Cost of Goods Sold (COGS)', 'تكلفة البضاعة المباعة', 'expense'],
+    ];
+    for (const [code, en, ar, type] of coa) {
+      await c.query(
+        `INSERT INTO erp.accounts (id, tenant_id, legal_entity_id, code, name_en, name_ar, account_type)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (tenant_id, legal_entity_id, code) DO NOTHING`,
+        [crypto.randomUUID(), SEED_IDS.TENANT_A, SEED_IDS.ENTITY_A1, code, en, ar, type],
+      );
+    }
+    await c.query(
+      `INSERT INTO erp.fiscal_periods (id, tenant_id, legal_entity_id, period_code, start_date, end_date, status)
+       VALUES ($1, $2, $3, '2026-12', '2026-12-01', '2026-12-31', 'open') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.PERIOD_A_DEC, SEED_IDS.TENANT_A, SEED_IDS.ENTITY_A1],
+    );
+    await c.query(
+      `INSERT INTO erp.warehouses (id, tenant_id, legal_entity_id, code, name_en, name_ar)
+       VALUES ($1, $2, $3, 'WH-RUH-01', 'Riyadh Central Warehouse', 'المستودع المركزي - الرياض') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.WH_A1, SEED_IDS.TENANT_A, SEED_IDS.ENTITY_A1],
+    );
+    await c.query(
+      `INSERT INTO erp.items (id, tenant_id, sku, name_en, name_ar, uom, standard_price)
+       VALUES ($1, $2, 'SKU-LAPTOP-01', 'Enterprise Laptop 14"', 'حاسوب محمول للأعمال 14 بوصة', 'EA', 4500.000000) ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.ITEM_A1, SEED_IDS.TENANT_A],
+    );
+    await c.query(
+      `INSERT INTO erp.parties (id, tenant_id, party_type, code, name_en, name_ar, email)
+       VALUES ($1, $2, 'customer', 'CUST-001', 'Al-Noor Retail Corp', 'شركة النور للتجزئة', 'ap@alnoor.local') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.CUST_A1, SEED_IDS.TENANT_A],
+    );
+    await c.query(
+      `INSERT INTO erp.parties (id, tenant_id, party_type, code, name_en, name_ar, email)
+       VALUES ($1, $2, 'supplier', 'SUPP-001', 'Gulf Tech Distributors', 'موزعو الخليج للتقنية', 'ar@gulftech.local') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.SUPP_A1, SEED_IDS.TENANT_A],
     );
   });
 
