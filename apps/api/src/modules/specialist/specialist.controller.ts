@@ -159,6 +159,21 @@ export class SpecialistController {
     return this.specialist.recordPosSale(actor, sessionId, body);
   }
 
+  @Post('pos/sessions/:id/returns')
+  async recordPosReturn(
+    @Headers('authorization') authHeader: string | undefined,
+    @Param('id') sessionId: string,
+    @Body() body: { originalSaleId: string; quantity: string; postingDate: string },
+  ) {
+    const actor = await this.policy.evaluateTenantAccess(authHeader, {
+      requiredModule: 'M08',
+      requiredFeature: 'm08.pos',
+      requiredPermission: 'pos.operate',
+      isWrite: true,
+    });
+    return this.specialist.recordPosReturn(actor, sessionId, body);
+  }
+
   @Post('pos/sessions/:id/close')
   async closePosSession(
     @Headers('authorization') authHeader: string | undefined,

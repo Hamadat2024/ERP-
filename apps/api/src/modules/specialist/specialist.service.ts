@@ -193,6 +193,9 @@ export class SpecialistService {
         [bomId, actor.tenantId, input.finishedItemId, input.bomCode.trim()],
       );
       for (const comp of input.components) {
+        if (!UUID_REGEX.test(comp.componentItemId || '')) {
+          throw new DomainException('VALIDATION_ERROR', 'Invalid componentItemId', HttpStatus.BAD_REQUEST);
+        }
         const qty = parseDecimalToMicros(comp.qtyPerUnit);
         if (qty <= 0n) throw new DomainException('VALIDATION_ERROR', 'Component qtyPerUnit must be > 0', HttpStatus.BAD_REQUEST);
         await tc.query(
@@ -235,8 +238,8 @@ export class SpecialistService {
   }
 
   async issueProductionMaterials(actor: TenantActorContext, prodOrderId: string, postingDate: string) {
-    if (!UUID_REGEX.test(prodOrderId)) {
-      throw new DomainException('VALIDATION_ERROR', 'Invalid prodOrderId', HttpStatus.BAD_REQUEST);
+    if (!UUID_REGEX.test(prodOrderId) || !/^\d{4}-\d{2}-\d{2}$/.test(postingDate || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'Valid prodOrderId and postingDate (YYYY-MM-DD) are required', HttpStatus.BAD_REQUEST);
     }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
       const poRes = await tc.query<{ id: string; legal_entity_id: string; warehouse_id: string; bom_id: string; planned_qty: string; status: string }>(
@@ -340,6 +343,13 @@ export class SpecialistService {
         [prodOrderId],
       );
       if (poRes.rows.length === 0) throw new DomainException('NOT_FOUND', 'Production order not found', HttpStatus.NOT_FOUND);
+      if (poRes.rows[0].status !== 'completed') {
+        throw new DomainException(
+          'REVISION_CONFLICT',
+          `Quality check only allowed on completed production orders (current: ${poRes.rows[0].status})`,
+          HttpStatus.CONFLICT,
+        );
+      }
 
       const qcId = crypto.randomUUID();
       const checkNumber = `QC-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
@@ -359,8 +369,8 @@ export class SpecialistService {
    * Release finished production batch to sellable stock — strictly blocked while Quality Hold is active (M11).
    */
   async releaseProductionToStock(actor: TenantActorContext, prodOrderId: string, postingDate: string) {
-    if (!UUID_REGEX.test(prodOrderId)) {
-      throw new DomainException('VALIDATION_ERROR', 'Invalid prodOrderId', HttpStatus.BAD_REQUEST);
+    if (!UUID_REGEX.test(prodOrderId) || !/^\d{4}-\d{2}-\d{2}$/.test(postingDate || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'Valid prodOrderId and postingDate (YYYY-MM-DD) are required', HttpStatus.BAD_REQUEST);
     }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
       const poRes = await tc.query<{
@@ -417,7 +427,13 @@ export class SpecialistService {
   // ============================================================
 
   async openPosSession(actor: TenantActorContext, input: { legalEntityId: string; warehouseId: string; openingFloat: string }) {
+    if (!UUID_REGEX.test(input.legalEntityId || '') || !UUID_REGEX.test(input.warehouseId || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'Valid legalEntityId and warehouseId are required', HttpStatus.BAD_REQUEST);
+    }
     const floatMicros = parseDecimalToMicros(input.openingFloat || '0');
+    if (floatMicros < 0n) {
+      throw new DomainException('VALIDATION_ERROR', 'openingFloat cannot be negative', HttpStatus.BAD_REQUEST);
+    }
     const id = crypto.randomUUID();
     await this.db.withTenantTx(actor.tenantId, async (tc) => {
       await tc.query(
@@ -434,6 +450,14 @@ export class SpecialistService {
     sessionId: string,
     input: { itemId: string; quantity: string; unitPrice: string; postingDate: string },
   ) {
+    if (!UUID_REGEX.test(sessionId) || !UUID_REGEX.test(input.itemId || '') || !/^\d{4}-\d{2}-\d{2}$/.test(input.postingDate || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'Valid sessionId, itemId, and postingDate (YYYY-MM-DD) are required', HttpStatus.BAD_REQUEST);
+    }
+    const qtyMicros = parseDecimalToMicros(input.quantity);
+    const priceMicros = parseDecimalToMicros(input.unitPrice);
+    if (qtyMicros <= 0n || priceMicros < 0n) {
+      throw new DomainException('VALIDATION_ERROR', 'POS sale quantity must be > 0 and unitPrice >= 0', HttpStatus.BAD_REQUEST);
+    }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
       const sRes = await tc.query<{ id: string; legal_entity_id: string; warehouse_id: string; status: string; total_sales: string }>(
         'SELECT id, legal_entity_id, warehouse_id, status, total_sales FROM erp.pos_sessions WHERE id = $1 FOR UPDATE',
@@ -443,8 +467,6 @@ export class SpecialistService {
         throw new DomainException('REVISION_CONFLICT', 'Open POS session not found', HttpStatus.CONFLICT);
       }
       const sess = sRes.rows[0];
-      const qtyMicros = parseDecimalToMicros(input.quantity);
-      const priceMicros = parseDecimalToMicros(input.unitPrice);
       const totalMicros = (qtyMicros * priceMicros) / SCALE;
       const saleId = crypto.randomUUID();
 
@@ -490,8 +512,109 @@ export class SpecialistService {
     });
   }
 
+  /**
+   * Controlled POS Return linked to original sale (Stage 5 Gate: POS returns).
+   */
+  async recordPosReturn(
+    actor: TenantActorContext,
+    sessionId: string,
+    input: { originalSaleId: string; quantity: string; postingDate: string },
+  ) {
+    if (!UUID_REGEX.test(sessionId) || !UUID_REGEX.test(input.originalSaleId || '') || !/^\d{4}-\d{2}-\d{2}$/.test(input.postingDate || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'Valid sessionId, originalSaleId, and postingDate are required', HttpStatus.BAD_REQUEST);
+    }
+    const retQty = parseDecimalToMicros(input.quantity);
+    if (retQty <= 0n) {
+      throw new DomainException('VALIDATION_ERROR', 'Return quantity must be > 0', HttpStatus.BAD_REQUEST);
+    }
+
+    return this.db.withTenantTx(actor.tenantId, async (tc) => {
+      const sRes = await tc.query<{ id: string; legal_entity_id: string; warehouse_id: string; status: string; total_returns: string }>(
+        'SELECT id, legal_entity_id, warehouse_id, status, total_returns FROM erp.pos_sessions WHERE id = $1 FOR UPDATE',
+        [sessionId],
+      );
+      if (sRes.rows.length === 0 || sRes.rows[0].status !== 'open') {
+        throw new DomainException('REVISION_CONFLICT', 'Open POS session not found', HttpStatus.CONFLICT);
+      }
+      const sess = sRes.rows[0];
+
+      const origRes = await tc.query<{ id: string; item_id: string; quantity: string; unit_price: string }>(
+        "SELECT id, item_id, quantity, unit_price FROM erp.pos_sales WHERE id = $1 AND sale_type = 'sale' FOR UPDATE",
+        [input.originalSaleId],
+      );
+      if (origRes.rows.length === 0) {
+        throw new DomainException('NOT_FOUND', 'Original POS sale not found', HttpStatus.NOT_FOUND);
+      }
+      const orig = origRes.rows[0];
+
+      const prevRet = await tc.query<{ total: string }>(
+        "SELECT COALESCE(SUM(quantity), 0)::text AS total FROM erp.pos_sales WHERE original_sale_id = $1 AND sale_type = 'return'",
+        [orig.id],
+      );
+      const returnable = parseDecimalToMicros(orig.quantity) - parseDecimalToMicros(prevRet.rows[0].total);
+      if (retQty > returnable) {
+        throw new DomainException('VALIDATION_ERROR', 'POS return quantity exceeds remaining sold quantity', HttpStatus.CONFLICT);
+      }
+
+      const balRes = await tc.query<{ avg_unit_cost: string }>(
+        'SELECT avg_unit_cost FROM erp.stock_balances WHERE warehouse_id = $1 AND item_id = $2',
+        [sess.warehouse_id, orig.item_id],
+      );
+      const unitCost = balRes.rows[0]?.avg_unit_cost || '0';
+      const returnId = crypto.randomUUID();
+      const refundMicros = (retQty * parseDecimalToMicros(orig.unit_price)) / SCALE;
+
+      await this.inventory.receiveStockInTx(tc, {
+        tenantId: actor.tenantId,
+        legalEntityId: sess.legal_entity_id,
+        warehouseId: sess.warehouse_id,
+        itemId: orig.item_id,
+        quantity: formatMicrosToDecimal(retQty),
+        unitCost,
+        currency: 'AED',
+        postingDate: input.postingDate,
+        sourceType: 'pos_return',
+        sourceId: returnId,
+        creditAccountCode: '5000',
+        actorId: actor.userId,
+      });
+
+      const journal = await this.posting.postJournalInTx(tc, {
+        tenantId: actor.tenantId,
+        legalEntityId: sess.legal_entity_id,
+        postingDate: input.postingDate,
+        currency: 'AED',
+        description: `POS cash return (${returnId})`,
+        sourceType: 'pos_return',
+        sourceId: returnId,
+        postingPurpose: 'pos_return_refund',
+        actorId: actor.userId,
+        lines: [
+          { accountCode: '4000', debit: formatMicrosToDecimal(refundMicros), description: 'POS Sales Return' },
+          { accountCode: '1000', credit: formatMicrosToDecimal(refundMicros), description: 'POS Cash Refund' },
+        ],
+      });
+
+      await tc.query(
+        `INSERT INTO erp.pos_sales (id, tenant_id, session_id, item_id, sale_type, original_sale_id, quantity, unit_price, total_amount, journal_id)
+         VALUES ($1, $2, $3, $4, 'return', $5, $6, $7, $8, $9)`,
+        [returnId, actor.tenantId, sess.id, orig.item_id, orig.id, formatMicrosToDecimal(retQty), orig.unit_price, formatMicrosToDecimal(refundMicros), journal.id],
+      );
+
+      const nextReturns = parseDecimalToMicros(sess.total_returns) + refundMicros;
+      await tc.query('UPDATE erp.pos_sessions SET total_returns = $1 WHERE id = $2', [formatMicrosToDecimal(nextReturns), sess.id]);
+      return { id: returnId, refundAmount: formatMicrosToDecimal(refundMicros), journalId: journal.id };
+    });
+  }
+
   async closePosSession(actor: TenantActorContext, sessionId: string, countedCash: string) {
+    if (!UUID_REGEX.test(sessionId)) {
+      throw new DomainException('VALIDATION_ERROR', 'Invalid sessionId', HttpStatus.BAD_REQUEST);
+    }
     const countedMicros = parseDecimalToMicros(countedCash);
+    if (countedMicros < 0n) {
+      throw new DomainException('VALIDATION_ERROR', 'countedCash cannot be negative', HttpStatus.BAD_REQUEST);
+    }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
       const sRes = await tc.query<{ id: string; opening_float: string; total_sales: string; total_returns: string; status: string }>(
         'SELECT id, opening_float, total_sales, total_returns, status FROM erp.pos_sessions WHERE id = $1 FOR UPDATE',
