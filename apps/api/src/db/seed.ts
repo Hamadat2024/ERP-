@@ -77,6 +77,7 @@ export const SEED_IDS = {
   ITEM_B_FG: '47000000-0000-4000-8000-000000000003',
   PACK_B_VALIDATED: '49100000-0000-4000-8000-000000000001',
   PACK_B_UNVALIDATED: '49100000-0000-4000-8000-000000000002',
+  PERIOD_B2_DEC: '49000000-0000-4000-8000-000000000002',
 } as const;
 
 export const DEFAULT_TENANT_ROLES: Array<{
@@ -98,6 +99,7 @@ export const DEFAULT_TENANT_ROLES: Array<{
       'maintenance.read', 'maintenance.write', 'claims.manage', 'support.manage',
       'payroll.read', 'payroll.prepare', 'payroll.approve',
       'mfg.write', 'quality.inspect', 'pos.operate',
+      'group.consolidate', 'sso.manage', 'migration.run',
     ],
   },
   {
@@ -720,6 +722,32 @@ export async function runSeed(db: DatabaseService): Promise<void> {
       `INSERT INTO erp.country_packs (id, tenant_id, pack_key, country_code, version, is_validated, advisor_signoff_ref, social_contrib_pct, tax_rate_pct)
        VALUES ($1, $2, 'pack_sa_draft', 'SA', '0.1.0', FALSE, NULL, 9.7500, 0.0000) ON CONFLICT (id) DO NOTHING`,
       [SEED_IDS.PACK_B_UNVALIDATED, SEED_IDS.TENANT_B],
+    );
+
+    // Stage 6 Multi-Entity Seeds for Beta Entity 2 (KSA - SAR) + Approved FX Rates to USD
+    for (const [code, en, ar, type] of coaB) {
+      await c.query(
+        `INSERT INTO erp.accounts (id, tenant_id, legal_entity_id, code, name_en, name_ar, account_type)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (tenant_id, legal_entity_id, code) DO NOTHING`,
+        [crypto.randomUUID(), SEED_IDS.TENANT_B, SEED_IDS.ENTITY_B2, code, en, ar, type],
+      );
+    }
+    await c.query(
+      `INSERT INTO erp.fiscal_periods (id, tenant_id, legal_entity_id, period_code, start_date, end_date, status)
+       VALUES ($1, $2, $3, '2026-12', '2026-12-01', '2026-12-31', 'open') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.PERIOD_B2_DEC, SEED_IDS.TENANT_B, SEED_IDS.ENTITY_B2],
+    );
+    await c.query(
+      `INSERT INTO erp.exchange_rates (id, tenant_id, from_currency, to_currency, rate, rate_date, rate_source)
+       VALUES ($1, $2, 'AED', 'USD', 0.2722940000, '2026-12-15', 'central_bank_peg')
+       ON CONFLICT (tenant_id, from_currency, to_currency, rate_date) DO NOTHING`,
+      [crypto.randomUUID(), SEED_IDS.TENANT_B],
+    );
+    await c.query(
+      `INSERT INTO erp.exchange_rates (id, tenant_id, from_currency, to_currency, rate, rate_date, rate_source)
+       VALUES ($1, $2, 'SAR', 'USD', 0.2666670000, '2026-12-15', 'central_bank_peg')
+       ON CONFLICT (tenant_id, from_currency, to_currency, rate_date) DO NOTHING`,
+      [crypto.randomUUID(), SEED_IDS.TENANT_B],
     );
   });
 }
