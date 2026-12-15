@@ -1,0 +1,231 @@
+:root {
+  --navy: #142B45;
+  --teal: #16B8A6;
+  --violet: #7565D8;
+  --bg: #F6F8FB;
+  --surface: #FFFFFF;
+  --border: #DCE3EC;
+  --text: #142B45;
+  --muted: #52657A;
+  --danger: #B42318;
+  --danger-bg: #FEF3F2;
+  --warn: #B54708;
+  --warn-bg: #FFFAEB;
+  --ok: #067647;
+  --ok-bg: #ECFDF3;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.erp-logo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  border-radius: 8px;
+  padding: 2px 6px;
+}
+
+.erp-wordmark {
+  font-weight: 800;
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+}
+
+.erp-piece {
+  transition: transform 250ms ease;
+}
+
+.erp-logo-link:hover .erp-piece-top,
+.erp-logo-link:focus-visible .erp-piece-top {
+  transform: translateY(2px);
+}
+.erp-logo-link:hover .erp-piece-bottom,
+.erp-logo-link:focus-visible .erp-piece-bottom {
+  transform: translateY(-2px);
+}
+.erp-logo-link:hover .erp-piece-left,
+.erp-logo-link:focus-visible .erp-piece-left {
+  transform: translateX(2px);
+}
+.erp-logo-link:hover .erp-piece-right,
+.erp-logo-link:focus-visible .erp-piece-right {
+  transform: translateX(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .erp-piece {
+    transition: none;
+  }
+  .erp-logo-link:hover .erp-piece,
+  .erp-logo-link:focus-visible .erp-piece {
+    transform: none;
+  }
+}
+
+.sandbox-banner {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-bottom: 1px solid #FEDF89;
+  padding: 8px 20px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.topbar-provider {
+  background: var(--navy);
+  color: #FFFFFF;
+}
+
+.topbar-tenant {
+  background: var(--surface);
+  color: var(--navy);
+  border-bottom: 3px solid var(--teal);
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 20px;
+}
+
+.grid {
+  display: grid;
+  gap: 16px;
+}
+
+.grid-4 {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--navy);
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.btn-primary {
+  background: var(--navy);
+  color: #FFFFFF;
+  border-color: var(--navy);
+}
+
+.btn-teal {
+  background: var(--teal);
+  color: #082B27;
+  border-color: var(--teal);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.badge-ok { background: var(--ok-bg); color: var(--ok); }
+.badge-warn { background: var(--warn-bg); color: var(--warn); }
+.badge-danger { background: var(--danger-bg); color: var(--danger); }
+.badge-neutral { background: #EEF2F6; color: var(--muted); }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th, td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+
+th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.ltr-inline {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+.alert-danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid #FECDCA;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+
+.alert-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+  border: 1px solid #ABEFC6;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+
+@media print {
+  .sandbox-banner, .no-print {
+    display: none !important;
+  }
+  .card {
+    border: 1px solid #999;
+    break-inside: avoid;
+  }
+}

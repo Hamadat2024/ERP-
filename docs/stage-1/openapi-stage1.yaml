@@ -1,0 +1,167 @@
+openapi: 3.1.0
+info:
+  title: ERP+ Foundation API (Stage 1)
+  version: 0.1.0
+  description: >
+    Provider Control Plane and Multitenant ERP Foundation API contracts.
+    Enforces separate provider/tenant authentication audiences, PostgreSQL RLS,
+    entitlement checks, atomic quota reservations, and server-side sensitive field masking.
+servers:
+  - url: http://localhost:4000
+    description: Local development server
+paths:
+  /health:
+    get:
+      summary: Service health and database engine check
+      responses:
+        '200':
+          description: Service healthy
+  /v1/auth/login:
+    post:
+      summary: Authenticate for provider or tenant audience
+      responses:
+        '201':
+          description: Issued access & refresh tokens
+        '401':
+          description: Invalid credentials or deactivated user
+        '403':
+          description: Audience mismatch or invalid tenant/support grant
+  /v1/auth/logout:
+    post:
+      summary: Revoke current session immediately
+      responses:
+        '201':
+          description: Session revoked
+  /v1/control/overview:
+    get:
+      summary: Provider console overview (tenants, subscriptions, MRR, support grants)
+      responses:
+        '200':
+          description: Provider overview payload
+  /v1/control/catalogue:
+    get:
+      summary: Versioned plans, prices, module readiness, commercial availability, and dependencies
+      responses:
+        '200':
+          description: Catalogue payload
+  /v1/control/tenants:
+    post:
+      summary: Idempotent tenant onboarding with default 14-day trial (SUB 001)
+      responses:
+        '201':
+          description: Tenant provisioned or existing idempotent record returned
+  /v1/control/subscriptions/{id}/preview:
+    post:
+      summary: Preview plan/module change with dependency & capacity conflict checks (BRD PKG 002 / AT02)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Change preview with dependencyConflicts and capacityConflicts
+  /v1/control/subscriptions/{id}/changes:
+    post:
+      summary: Apply approved subscription or status change with optimistic revision check
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Subscription updated and entitlement cache invalidated
+        '409':
+          description: REVISION_CONFLICT or MODULE_DEPENDENCY_CONFLICT
+  /v1/control/support-grants:
+    post:
+      summary: Create scoped, expiring, read-only-default support grant (TECH SEC 001)
+      responses:
+        '201':
+          description: Support grant created
+  /v1/control/support-grants/{id}/revoke:
+    post:
+      summary: Immediately revoke an active support grant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Support grant revoked
+  /v1/me/capabilities:
+    get:
+      summary: Effective user roles, permissions, entitled modules/features, and quotas
+      responses:
+        '200':
+          description: Capabilities payload
+  /v1/erp/organisation:
+    get:
+      summary: RLS-scoped legal entities, branches, and departments
+      responses:
+        '200':
+          description: Organisation structure
+  /v1/erp/invitations:
+    post:
+      summary: Atomic seat reservation & user invitation (ENT 004 / AT07)
+      responses:
+        '201':
+          description: Seat reserved
+        '409':
+          description: QUOTA_EXCEEDED
+  /v1/erp/users/{userId}/deactivate:
+    post:
+      summary: Deactivate tenant member and revoke sessions immediately (ENT 004)
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: User deactivated and sessions revoked
+  /v1/erp/employees:
+    get:
+      summary: RLS-scoped employee list with server-side sensitive field masking
+      responses:
+        '200':
+          description: Sanitized employee list
+  /v1/erp/employees/{id}:
+    get:
+      summary: RLS-scoped single employee lookup (returns 404 for cross-tenant IDs)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Sanitized employee record
+        '404':
+          description: Record not found
+  /v1/erp/payroll/runs:
+    get:
+      summary: M06 Payroll entitlement-gated endpoint (AT01)
+      responses:
+        '200':
+          description: Payroll entitlement verified
+        '403':
+          description: FEATURE_NOT_ENTITLED
+  /v1/exports:
+    post:
+      summary: Policy-aware authorised export (allowed in suspended retention mode, AT08)
+      responses:
+        '201':
+          description: Sanitized export completed
