@@ -40,6 +40,9 @@ export class PostingService {
    * Must be invoked inside an RLS-pinned `withTenantTx` transaction.
    */
   async postJournalInTx(tc: DbClient, params: PostJournalParams) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(params.postingDate || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'postingDate must be YYYY-MM-DD', HttpStatus.BAD_REQUEST);
+    }
     if (!params.lines || params.lines.length < 2) {
       throw new DomainException('VALIDATION_ERROR', 'Journal requires at least 2 balanced lines', HttpStatus.BAD_REQUEST);
     }

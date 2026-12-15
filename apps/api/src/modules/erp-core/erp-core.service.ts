@@ -187,6 +187,9 @@ export class ErpCoreService {
     salesOrderId: string,
     input: { itemId: string; quantity: string; postingDate: string },
   ) {
+    if (!UUID_REGEX.test(salesOrderId) || !UUID_REGEX.test(input.itemId || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'Invalid salesOrderId or itemId', HttpStatus.BAD_REQUEST);
+    }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
       const soRes = await tc.query<{ id: string; legal_entity_id: string; warehouse_id: string; currency: string }>(
         'SELECT id, legal_entity_id, warehouse_id, currency FROM erp.sales_orders WHERE id = $1 FOR UPDATE',
@@ -200,6 +203,9 @@ export class ErpCoreService {
         'SELECT id, delivered_qty, returned_qty, unit_price FROM erp.sales_order_lines WHERE sales_order_id = $1 AND item_id = $2 FOR UPDATE',
         [salesOrderId, input.itemId],
       );
+      if (lineRes.rows.length === 0) {
+        throw new DomainException('NOT_FOUND', 'Sales order line not found', HttpStatus.NOT_FOUND);
+      }
       const line = lineRes.rows[0];
       const retQty = parseDecimalToMicros(input.quantity);
       const returnable = parseDecimalToMicros(line.delivered_qty) - parseDecimalToMicros(line.returned_qty);
@@ -276,6 +282,9 @@ export class ErpCoreService {
       lines: Array<{ itemId: string; quantity: string; unitPrice: string }>;
     },
   ) {
+    if (!input.lines || input.lines.length === 0) {
+      throw new DomainException('VALIDATION_ERROR', 'Purchase order requires at least one line', HttpStatus.BAD_REQUEST);
+    }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
       const poId = crypto.randomUUID();
       const poNumber = `PO-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
@@ -284,6 +293,9 @@ export class ErpCoreService {
       const computed = input.lines.map((l) => {
         const qty = parseDecimalToMicros(l.quantity);
         const price = parseDecimalToMicros(l.unitPrice);
+        if (qty <= 0n || price < 0n) {
+          throw new DomainException('VALIDATION_ERROR', 'PO line quantity must be > 0 and unitPrice >= 0', HttpStatus.BAD_REQUEST);
+        }
         const lt = (qty * price) / SCALE;
         totalMicros += lt;
         return { id: crypto.randomUUID(), itemId: l.itemId, qty, price, lt };
@@ -316,6 +328,9 @@ export class ErpCoreService {
     poId: string,
     input: { itemId: string; quantity: string; postingDate: string },
   ) {
+    if (!UUID_REGEX.test(poId) || !UUID_REGEX.test(input.itemId || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'Invalid poId or itemId', HttpStatus.BAD_REQUEST);
+    }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
       const poRes = await tc.query<{ id: string; legal_entity_id: string; warehouse_id: string; currency: string }>(
         'SELECT id, legal_entity_id, warehouse_id, currency FROM erp.purchase_orders WHERE id = $1 FOR UPDATE',
@@ -329,6 +344,9 @@ export class ErpCoreService {
         'SELECT id, ordered_qty, received_qty, unit_price FROM erp.purchase_order_lines WHERE purchase_order_id = $1 AND item_id = $2 FOR UPDATE',
         [poId, input.itemId],
       );
+      if (lineRes.rows.length === 0) {
+        throw new DomainException('NOT_FOUND', 'Purchase order line not found', HttpStatus.NOT_FOUND);
+      }
       const line = lineRes.rows[0];
       const recvQty = parseDecimalToMicros(input.quantity);
       const openQty = parseDecimalToMicros(line.ordered_qty) - parseDecimalToMicros(line.received_qty);
@@ -379,6 +397,14 @@ export class ErpCoreService {
     poId: string,
     input: { itemId: string; billedQty: string; billedUnitPrice: string; postingDate: string; billNumber?: string },
   ) {
+    if (!UUID_REGEX.test(poId) || !UUID_REGEX.test(input.itemId || '')) {
+      throw new DomainException('VALIDATION_ERROR', 'Invalid poId or itemId', HttpStatus.BAD_REQUEST);
+    }
+    const billedQtyCheck = parseDecimalToMicros(input.billedQty);
+    const billedPriceCheck = parseDecimalToMicros(input.billedUnitPrice);
+    if (billedQtyCheck <= 0n || billedPriceCheck < 0n) {
+      throw new DomainException('VALIDATION_ERROR', 'billedQty must be > 0 and billedUnitPrice >= 0', HttpStatus.BAD_REQUEST);
+    }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
       const poRes = await tc.query<{ id: string; legal_entity_id: string; party_id: string; currency: string; price_tolerance_pct: string }>(
         'SELECT id, legal_entity_id, party_id, currency, price_tolerance_pct FROM erp.purchase_orders WHERE id = $1 FOR UPDATE',
@@ -392,6 +418,9 @@ export class ErpCoreService {
         'SELECT id, received_qty, billed_qty, unit_price FROM erp.purchase_order_lines WHERE purchase_order_id = $1 AND item_id = $2 FOR UPDATE',
         [poId, input.itemId],
       );
+      if (lineRes.rows.length === 0) {
+        throw new DomainException('NOT_FOUND', 'Purchase order line not found', HttpStatus.NOT_FOUND);
+      }
       const line = lineRes.rows[0];
 
       const billedQty = parseDecimalToMicros(input.billedQty);
@@ -468,6 +497,71 @@ export class ErpCoreService {
         paymentStatus: isException ? 'held_pending_resolution' : 'ready_for_payment',
         exceptionReason: isException ? reasons.join('; ') : null,
         journalId,
+      };
+    });
+  }
+
+  /**
+   * Authorised 3-way match exception resolution (FLOW 002 / AT06).
+   */
+  async resolveSupplierBillException(
+    actor: TenantActorContext,
+    billId: string,
+    input: { reason: string; postingDate: string },
+  ) {
+    if (!UUID_REGEX.test(billId) || !input.reason?.trim()) {
+      throw new DomainException('VALIDATION_ERROR', 'Valid billId and resolution reason are required', HttpStatus.BAD_REQUEST);
+    }
+
+    return this.db.withTenantTx(actor.tenantId, async (tc) => {
+      const bRes = await tc.query<{
+        id: string;
+        legal_entity_id: string;
+        bill_number: string;
+        currency: string;
+        total_amount: string;
+        match_status: string;
+      }>(
+        'SELECT id, legal_entity_id, bill_number, currency, total_amount, match_status FROM erp.supplier_bills WHERE id = $1 FOR UPDATE',
+        [billId],
+      );
+      if (bRes.rows.length === 0) {
+        throw new DomainException('NOT_FOUND', 'Supplier bill not found', HttpStatus.NOT_FOUND);
+      }
+      const bill = bRes.rows[0];
+      if (bill.match_status !== 'match_exception') {
+        throw new DomainException('REVISION_CONFLICT', `Bill is already in status ${bill.match_status}`, HttpStatus.CONFLICT);
+      }
+
+      await tc.query(
+        `UPDATE erp.supplier_bills
+         SET match_status = 'exception_resolved', payment_status = 'ready_for_payment',
+             exception_reason = COALESCE(exception_reason, '') || ' | Resolved: ' || $1, resolved_by = $2
+         WHERE id = $3`,
+        [input.reason.trim(), actor.userId, bill.id],
+      );
+
+      const j = await this.posting.postJournalInTx(tc, {
+        tenantId: actor.tenantId,
+        legalEntityId: bill.legal_entity_id,
+        postingDate: input.postingDate,
+        currency: bill.currency,
+        description: `Supplier bill exception resolved (${bill.bill_number})`,
+        sourceType: 'supplier_bill',
+        sourceId: bill.id,
+        postingPurpose: 'ap_bill',
+        actorId: actor.userId,
+        lines: [
+          { accountCode: '2100', debit: bill.total_amount, description: 'GRNI Clearance (Resolved)' },
+          { accountCode: '2000', credit: bill.total_amount, description: 'Accounts Payable' },
+        ],
+      });
+
+      return {
+        id: bill.id,
+        matchStatus: 'exception_resolved',
+        paymentStatus: 'ready_for_payment',
+        journalId: j.id,
       };
     });
   }

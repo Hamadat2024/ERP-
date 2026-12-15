@@ -250,4 +250,19 @@ export class ErpCoreController {
     });
     return this.core.recordSupplierBill(actor, poId, body);
   }
+
+  @Post('supplier-bills/:id/resolve-exception')
+  async resolveSupplierBillException(
+    @Headers('authorization') authHeader: string | undefined,
+    @Param('id') billId: string,
+    @Body() body: { reason: string; postingDate: string },
+  ) {
+    const actor = await this.policy.evaluateTenantAccess(authHeader, {
+      requiredModule: 'M03',
+      requiredFeature: 'm03.procurement.basic',
+      requiredPermission: 'finance.approve',
+      isWrite: true,
+    });
+    return this.core.resolveSupplierBillException(actor, billId, body);
+  }
 }
