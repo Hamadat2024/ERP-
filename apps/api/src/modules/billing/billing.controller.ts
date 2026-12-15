@@ -52,6 +52,24 @@ export class BillingController {
     return this.billing.approveManualBankTransfer(actor, receiptId, body.invoiceId);
   }
 
+  @Post('control/credits')
+  async issueCreditNote(
+    @Headers('authorization') authHeader: string | undefined,
+    @Body() body: { tenantId: string; invoiceId: string; currency: string; amount: string; reason: string },
+  ) {
+    const actor = await this.policy.authenticateProvider(authHeader, 'control.billing.prepare');
+    return this.billing.issueCreditNote(actor, body);
+  }
+
+  @Post('control/credits/:id/approve')
+  async approveCreditNote(
+    @Headers('authorization') authHeader: string | undefined,
+    @Param('id') creditId: string,
+  ) {
+    const actor = await this.policy.authenticateProvider(authHeader, 'control.billing.approve');
+    return this.billing.approveCreditNote(actor, creditId);
+  }
+
   @Post('control/refunds')
   async requestRefund(
     @Headers('authorization') authHeader: string | undefined,

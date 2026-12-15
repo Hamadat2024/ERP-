@@ -281,9 +281,19 @@ export class BillingService {
         throw new DomainException('NOT_FOUND', 'Invoice not found for receipt tenant', HttpStatus.NOT_FOUND);
       }
       const inv = invRes.rows[0];
+      if (receipt.currency !== inv.currency) {
+        throw new DomainException(
+          'VALIDATION_ERROR',
+          `Receipt currency (${receipt.currency}) does not match invoice currency (${inv.currency})`,
+          HttpStatus.BAD_REQUEST,
+        );
+      }
 
       const recMicros = parseDecimalToMicros(receipt.amount);
       const balMicros = parseDecimalToMicros(inv.balance_due);
+      if (balMicros <= 0n) {
+        throw new DomainException('REVISION_CONFLICT', 'Invoice is already fully paid', HttpStatus.CONFLICT);
+      }
       const allocMicros = recMicros <= balMicros ? recMicros : balMicros;
       const newPaidMicros = parseDecimalToMicros(inv.paid_amount) + allocMicros;
       const newBalMicros = balMicros - allocMicros;
@@ -500,6 +510,10 @@ export class BillingService {
     if (!event.eventId || !event.eventType || !event.occurredAt || !event.data) {
       throw new DomainException('VALIDATION_ERROR', 'Incomplete webhook event envelope', HttpStatus.BAD_REQUEST);
     }
+    const parsedEventTimeMs = new Date(event.occurredAt).getTime();
+    if (Number.isNaN(parsedEventTimeMs)) {
+      throw new DomainException('VALIDATION_ERROR', 'Invalid webhook occurredAt timestamp', HttpStatus.BAD_REQUEST);
+    }
 
     const correlationId = crypto.randomUUID();
     let invalidatedTenantId: string | null = null;
@@ -522,6 +536,13 @@ export class BillingService {
 
       if (event.eventType === 'payment.succeeded') {
         const { invoiceId, providerPaymentId, amount, currency } = event.data;
+        if (!invoiceId || !UUID_REGEX.test(invoiceId) || !providerPaymentId) {
+          throw new DomainException('VALIDATION_ERROR', 'Invalid invoiceId or missing providerPaymentId in webhook', HttpStatus.BAD_REQUEST);
+        }
+        const amtMicros = parseDecimalToMicros(amount);
+        if (amtMicros <= 0n) {
+          throw new DomainException('VALIDATION_ERROR', 'Webhook payment amount must be positive', HttpStatus.BAD_REQUEST);
+        }
         const invRes = await c.query<{
           id: string;
           tenant_id: string;
@@ -535,7 +556,13 @@ export class BillingService {
           throw new DomainException('NOT_FOUND', 'Invoice not found', HttpStatus.NOT_FOUND);
         }
         const inv = invRes.rows[0];
-        const amtMicros = parseDecimalToMicros(amount);
+        if (currency && currency !== inv.currency) {
+          throw new DomainException(
+            'VALIDATION_ERROR',
+            `Webhook currency (${currency}) does not match invoice currency (${inv.currency})`,
+            HttpStatus.BAD_REQUEST,
+          );
+        }
         const balMicros = parseDecimalToMicros(inv.balance_due);
         const allocMicros = amtMicros <= balMicros ? amtMicros : balMicros;
         const newPaidMicros = parseDecimalToMicros(inv.paid_amount) + allocMicros;
@@ -586,6 +613,9 @@ export class BillingService {
 
       if (event.eventType === 'subscription.canceled' || event.eventType === 'payment.failed') {
         const { contractId } = event.data;
+        if (!contractId || !UUID_REGEX.test(contractId)) {
+          throw new DomainException('VALIDATION_ERROR', 'Invalid contractId in webhook', HttpStatus.BAD_REQUEST);
+        }
         const ctRes = await c.query<{ id: string; tenant_id: string; status: SubscriptionStatus; last_event_occurred_at: string | null }>(
           'SELECT id, tenant_id, status, last_event_occurred_at FROM control.contracts WHERE id = $1 FOR UPDATE',
           [contractId],
@@ -760,6 +790,92 @@ export class BillingService {
     });
 
     return result;
+  }
+
+  /**
+   * Credit notes distinct from cash refunds (PAY 003) with dual approval.
+   */
+  async issueCreditNote(
+    actor: ProviderActorContext,
+    input: { tenantId: string; invoiceId: string; currency: string; amount: string; reason: string },
+  ) {
+    if (!UUID_REGEX.test(input.tenantId) || !UUID_REGEX.test(input.invoiceId) || !input.reason?.trim()) {
+      throw new DomainException('VALIDATION_ERROR', 'tenantId, invoiceId, and reason are required', HttpStatus.BAD_REQUEST);
+    }
+    const amtMicros = parseDecimalToMicros(input.amount);
+    if (amtMicros <= 0n) {
+      throw new DomainException('VALIDATION_ERROR', 'Credit note amount must be positive', HttpStatus.BAD_REQUEST);
+    }
+
+    const creditId = crypto.randomUUID();
+    await this.db.withControlTx(async (c) => {
+      const inv = await c.query<{ tenant_id: string; currency: string; balance_due: string }>(
+        'SELECT tenant_id, currency, balance_due FROM control.billing_invoices WHERE id = $1',
+        [input.invoiceId],
+      );
+      if (inv.rows.length === 0 || inv.rows[0].tenant_id !== input.tenantId) {
+        throw new DomainException('NOT_FOUND', 'Invoice not found for tenant', HttpStatus.NOT_FOUND);
+      }
+      if (inv.rows[0].currency !== (input.currency || 'USD')) {
+        throw new DomainException('VALIDATION_ERROR', 'Credit note currency must match invoice currency', HttpStatus.BAD_REQUEST);
+      }
+      if (amtMicros > parseDecimalToMicros(inv.rows[0].balance_due)) {
+        throw new DomainException('VALIDATION_ERROR', 'Credit note exceeds invoice balance due', HttpStatus.CONFLICT);
+      }
+      await c.query(
+        `INSERT INTO control.credits (id, tenant_id, invoice_id, currency, amount, reason, status, prepared_by)
+         VALUES ($1, $2, $3, $4, $5, $6, 'pending_approval', $7)`,
+        [creditId, input.tenantId, input.invoiceId, input.currency || 'USD', formatMicrosToDecimal(amtMicros), input.reason.trim(), actor.userId],
+      );
+    });
+
+    return { id: creditId, status: 'pending_approval', amount: formatMicrosToDecimal(amtMicros) };
+  }
+
+  async approveCreditNote(actor: ProviderActorContext, creditId: string) {
+    if (!UUID_REGEX.test(creditId)) {
+      throw new DomainException('VALIDATION_ERROR', 'Invalid creditId', HttpStatus.BAD_REQUEST);
+    }
+    return this.db.withControlTx(async (c) => {
+      const crRes = await c.query<{
+        id: string;
+        tenant_id: string;
+        invoice_id: string;
+        amount: string;
+        status: string;
+        prepared_by: string;
+      }>('SELECT id, tenant_id, invoice_id, amount, status, prepared_by FROM control.credits WHERE id = $1 FOR UPDATE', [creditId]);
+      if (crRes.rows.length === 0) {
+        throw new DomainException('NOT_FOUND', 'Credit note not found', HttpStatus.NOT_FOUND);
+      }
+      const cr = crRes.rows[0];
+      if (cr.status !== 'pending_approval') {
+        throw new DomainException('REVISION_CONFLICT', `Credit note already in status ${cr.status}`, HttpStatus.CONFLICT);
+      }
+      if (cr.prepared_by === actor.userId) {
+        throw new DomainException('APPROVAL_REQUIRED', 'Separation of duties: preparer cannot approve own credit note', HttpStatus.FORBIDDEN);
+      }
+      const invRes = await c.query<{ balance_due: string; credit_applied_amount: string }>(
+        'SELECT balance_due, credit_applied_amount FROM control.billing_invoices WHERE id = $1 FOR UPDATE',
+        [cr.invoice_id],
+      );
+      const crMicros = parseDecimalToMicros(cr.amount);
+      const balMicros = parseDecimalToMicros(invRes.rows[0].balance_due);
+      if (crMicros > balMicros) {
+        throw new DomainException('VALIDATION_ERROR', 'Credit note exceeds current invoice balance due', HttpStatus.CONFLICT);
+      }
+      const newBalMicros = balMicros - crMicros;
+      const newCreditApplied = parseDecimalToMicros(invRes.rows[0].credit_applied_amount) + crMicros;
+      const newStatus = newBalMicros === 0n ? 'paid' : 'partially_paid';
+
+      await c.query("UPDATE control.credits SET status = 'applied', approved_by = $1 WHERE id = $2", [actor.userId, cr.id]);
+      await c.query(
+        'UPDATE control.billing_invoices SET credit_applied_amount = $1, balance_due = $2, status = $3, updated_at = NOW() WHERE id = $4',
+        [formatMicrosToDecimal(newCreditApplied), formatMicrosToDecimal(newBalMicros), newStatus, cr.invoice_id],
+      );
+
+      return { id: cr.id, status: 'applied', invoiceBalanceDue: formatMicrosToDecimal(newBalMicros), invoiceStatus: newStatus };
+    });
   }
 
   async scheduleCancelAtPeriodEnd(actor: ProviderActorContext, contractId: string, reason: string) {
