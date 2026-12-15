@@ -1,0 +1,126 @@
+openapi: 3.1.0
+info:
+  title: ERP+ Specialist ERP API (Stage 5 — M06 Payroll, M08 POS, M09 Manufacturing, M11 Quality)
+  version: 0.5.0
+paths:
+  /v1/erp/payroll/runs:
+    post:
+      summary: Prepare draft payroll run (requires advisor-validated country pack, FLOW 004)
+      responses:
+        '201':
+          description: Draft payroll run and payslips created
+        '409':
+          description: Unvalidated country pack blocked (APPROVAL_REQUIRED)
+  /v1/erp/payroll/runs/{id}/approve:
+    post:
+      summary: Separate approval & GL posting of payroll run (FLOW 004)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Payroll approved and posted to GL
+        '403':
+          description: Preparer self-approval blocked
+  /v1/erp/manufacturing/boms:
+    post:
+      summary: Create approved Bill of Materials (M09 / FLOW 005)
+      responses:
+        '201':
+          description: BOM created
+  /v1/erp/manufacturing/orders:
+    post:
+      summary: Create production order from approved BOM
+      responses:
+        '201':
+          description: Production order created
+  /v1/erp/manufacturing/orders/{id}/issue:
+    post:
+      summary: Issue raw materials to WIP atomically from warehouse
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Materials issued and WIP cost accumulated
+  /v1/erp/manufacturing/orders/{id}/complete:
+    post:
+      summary: Record output & scrap, compute unit production cost, place batch on quality hold
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Production completed and placed on quality hold
+  /v1/erp/quality/checks/{prodOrderId}:
+    post:
+      summary: Record M11 quality inspection result (hold | passed | rejected)
+      parameters:
+        - name: prodOrderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Quality check recorded
+  /v1/erp/manufacturing/orders/{id}/release:
+    post:
+      summary: Release finished goods to sellable stock (strictly blocked while quality hold active)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Finished goods released to warehouse
+        '409':
+          description: Quality hold blocks unauthorised stock release
+  /v1/erp/pos/sessions:
+    post:
+      summary: Open retail POS cashier session (M08 online baseline)
+      responses:
+        '201':
+          description: POS session opened
+  /v1/erp/pos/sessions/{id}/sales:
+    post:
+      summary: Record POS sale with atomic stock issue and GL Cash/Revenue posting
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: POS sale posted
+  /v1/erp/pos/sessions/{id}/close:
+    post:
+      summary: Close POS session and calculate cash count variance
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: POS session closed with variance reconciliation

@@ -73,6 +73,10 @@ export const SEED_IDS = {
   CUST_B2: '48000000-0000-4000-8000-000000000002',
   SUPP_B1: '48000000-0000-4000-8000-000000000003',
   PERIOD_B_DEC: '49000000-0000-4000-8000-000000000001',
+  ITEM_B_RAW: '47000000-0000-4000-8000-000000000002',
+  ITEM_B_FG: '47000000-0000-4000-8000-000000000003',
+  PACK_B_VALIDATED: '49100000-0000-4000-8000-000000000001',
+  PACK_B_UNVALIDATED: '49100000-0000-4000-8000-000000000002',
 } as const;
 
 export const DEFAULT_TENANT_ROLES: Array<{
@@ -92,6 +96,8 @@ export const DEFAULT_TENANT_ROLES: Array<{
       'procurement.read', 'procurement.write', 'inventory.read', 'inventory.move',
       'hr.leave.write', 'hr.leave.approve', 'projects.read', 'projects.write', 'projects.bill',
       'maintenance.read', 'maintenance.write', 'claims.manage', 'support.manage',
+      'payroll.read', 'payroll.prepare', 'payroll.approve',
+      'mfg.write', 'quality.inspect', 'pos.operate',
     ],
   },
   {
@@ -411,8 +417,8 @@ export async function runSeed(db: DatabaseService): Promise<void> {
         crypto.randomUUID(),
         SEED_IDS.TENANT_B,
         SEED_IDS.CONTRACT_B,
-        JSON.stringify(['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16']),
-        JSON.stringify(['m16.platform', 'm16.org.manage', 'm16.users.manage', 'm16.exports', 'm01.finance.basic', 'm01.finance.advanced', 'm02.sales.basic', 'm03.procurement.basic', 'm04.inventory.basic', 'm04.inventory.advanced', 'm05.hr', 'm06.payroll', 'm07.projects', 'm09.manufacturing', 'm10.maintenance', 'm12.portals', 'm13.documents', 'm14.reporting', 'm15.group']),
+        JSON.stringify(['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16']),
+        JSON.stringify(['m16.platform', 'm16.org.manage', 'm16.users.manage', 'm16.exports', 'm01.finance.basic', 'm01.finance.advanced', 'm02.sales.basic', 'm03.procurement.basic', 'm04.inventory.basic', 'm04.inventory.advanced', 'm05.hr', 'm06.payroll', 'm07.projects', 'm08.pos', 'm09.manufacturing', 'm10.maintenance', 'm11.quality', 'm12.portals', 'm13.documents', 'm14.reporting', 'm15.group']),
       ],
     );
 
@@ -643,6 +649,8 @@ export async function runSeed(db: DatabaseService): Promise<void> {
       ['3000', 'Retained Earnings', 'الأرباح المبقاة', 'equity'],
       ['4000', 'Service & Sales Revenue', 'الإيرادات', 'revenue'],
       ['5000', 'COGS', 'تكلفة المبيعات', 'expense'],
+      ['5100', 'Payroll Expense', 'مصروف الرواتب', 'expense'],
+      ['2200', 'Payroll Payable', 'رواتب مستحقة الدفع', 'liability'],
     ];
     for (const [code, en, ar, type] of coaB) {
       await c.query(
@@ -690,6 +698,28 @@ export async function runSeed(db: DatabaseService): Promise<void> {
       `INSERT INTO erp.portal_accounts (id, tenant_id, user_id, party_id, portal_type, verified)
        VALUES ($1, $2, $3, $4, 'supplier', TRUE) ON CONFLICT (tenant_id, user_id) DO NOTHING`,
       [crypto.randomUUID(), SEED_IDS.TENANT_B, SEED_IDS.USER_B_SUPP1, SEED_IDS.SUPP_B1],
+    );
+
+    // Stage 5 Seeds for Beta Enterprise (Manufacturing Items + Country Packs)
+    await c.query(
+      `INSERT INTO erp.items (id, tenant_id, sku, name_en, name_ar, uom, standard_price)
+       VALUES ($1, $2, 'RAW-CHASSIS-01', 'Aluminum Server Chassis', 'هيكل خادم ألمنيوم', 'EA', 400.000000) ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.ITEM_B_RAW, SEED_IDS.TENANT_B],
+    );
+    await c.query(
+      `INSERT INTO erp.items (id, tenant_id, sku, name_en, name_ar, uom, standard_price)
+       VALUES ($1, $2, 'FG-NODE-01', 'Assembled Compute Node', 'وحدة حوسبة مجمعة', 'EA', 2500.000000) ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.ITEM_B_FG, SEED_IDS.TENANT_B],
+    );
+    await c.query(
+      `INSERT INTO erp.country_packs (id, tenant_id, pack_key, country_code, version, is_validated, advisor_signoff_ref, social_contrib_pct, tax_rate_pct)
+       VALUES ($1, $2, 'pack_sandbox_golden', 'AE', '1.0.0', TRUE, 'ADVISOR-SIGNOFF-SANDBOX-001', 10.0000, 5.0000) ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.PACK_B_VALIDATED, SEED_IDS.TENANT_B],
+    );
+    await c.query(
+      `INSERT INTO erp.country_packs (id, tenant_id, pack_key, country_code, version, is_validated, advisor_signoff_ref, social_contrib_pct, tax_rate_pct)
+       VALUES ($1, $2, 'pack_sa_draft', 'SA', '0.1.0', FALSE, NULL, 9.7500, 0.0000) ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.PACK_B_UNVALIDATED, SEED_IDS.TENANT_B],
     );
   });
 }
