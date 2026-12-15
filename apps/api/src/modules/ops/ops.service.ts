@@ -27,6 +27,12 @@ export class OpsService {
     if (!UUID_REGEX.test(input.employeeId || '') || !/^\d{4}-\d{2}-\d{2}$/.test(input.startDate || '') || !/^\d{4}-\d{2}-\d{2}$/.test(input.endDate || '')) {
       throw new DomainException('VALIDATION_ERROR', 'Valid employeeId, startDate, and endDate (YYYY-MM-DD) are required', HttpStatus.BAD_REQUEST);
     }
+    if (!['annual', 'sick', 'unpaid', 'emergency'].includes(input.leaveType)) {
+      throw new DomainException('VALIDATION_ERROR', `Invalid leaveType: ${input.leaveType}`, HttpStatus.BAD_REQUEST);
+    }
+    if (input.endDate < input.startDate) {
+      throw new DomainException('VALIDATION_ERROR', 'endDate cannot be earlier than startDate', HttpStatus.BAD_REQUEST);
+    }
     const id = crypto.randomUUID();
     await this.db.withTenantTx(actor.tenantId, async (tc) => {
       await tc.query(
@@ -72,6 +78,9 @@ export class OpsService {
   ) {
     if (!UUID_REGEX.test(input.legalEntityId || '') || !input.code?.trim()) {
       throw new DomainException('VALIDATION_ERROR', 'Valid legalEntityId and project code are required', HttpStatus.BAD_REQUEST);
+    }
+    if (input.customerPartyId && !UUID_REGEX.test(input.customerPartyId)) {
+      throw new DomainException('VALIDATION_ERROR', 'Invalid customerPartyId', HttpStatus.BAD_REQUEST);
     }
     const budgetMicros = parseDecimalToMicros(input.budgetAmount || '0');
     const id = crypto.randomUUID();
@@ -223,9 +232,16 @@ export class OpsService {
     if (!UUID_REGEX.test(input.assetId || '') || !input.description?.trim()) {
       throw new DomainException('VALIDATION_ERROR', 'Valid assetId and description are required', HttpStatus.BAD_REQUEST);
     }
+    if (!['preventive', 'breakdown'].includes(input.woType)) {
+      throw new DomainException('VALIDATION_ERROR', `Invalid woType: ${input.woType}`, HttpStatus.BAD_REQUEST);
+    }
     const id = crypto.randomUUID();
     const woNumber = `MWO-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     await this.db.withTenantTx(actor.tenantId, async (tc) => {
+      const assetCheck = await tc.query<{ id: string }>('SELECT id FROM erp.equipment_assets WHERE id = $1', [input.assetId]);
+      if (assetCheck.rows.length === 0) {
+        throw new DomainException('NOT_FOUND', 'Equipment asset not found', HttpStatus.NOT_FOUND);
+      }
       await tc.query(
         `INSERT INTO erp.maintenance_work_orders (id, tenant_id, asset_id, wo_number, wo_type, description, status)
          VALUES ($1, $2, $3, $4, $5, $6, 'open')`,
@@ -247,16 +263,23 @@ export class OpsService {
     const parts = formatMicrosToDecimal(parseDecimalToMicros(input.partsCost || '0'));
     const labor = formatMicrosToDecimal(parseDecimalToMicros(input.laborCost || '0'));
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
-      const res = await tc.query<{ id: string; asset_id: string }>(
-        `UPDATE erp.maintenance_work_orders
-         SET status = 'completed', parts_cost = $1, labor_cost = $2, downtime_minutes = $3, completed_at = NOW()
-         WHERE id = $4 RETURNING id, asset_id`,
-        [parts, labor, Math.max(0, Number(input.downtimeMinutes || 0)), woId],
+      const existing = await tc.query<{ id: string; asset_id: string; status: string }>(
+        'SELECT id, asset_id, status FROM erp.maintenance_work_orders WHERE id = $1 FOR UPDATE',
+        [woId],
       );
-      if (res.rows.length === 0) {
+      if (existing.rows.length === 0) {
         throw new DomainException('NOT_FOUND', 'Maintenance work order not found', HttpStatus.NOT_FOUND);
       }
-      await tc.query("UPDATE erp.equipment_assets SET status = 'operational' WHERE id = $1", [res.rows[0].asset_id]);
+      if (existing.rows[0].status === 'completed') {
+        throw new DomainException('REVISION_CONFLICT', 'Maintenance work order is already completed', HttpStatus.CONFLICT);
+      }
+      await tc.query(
+        `UPDATE erp.maintenance_work_orders
+         SET status = 'completed', parts_cost = $1, labor_cost = $2, downtime_minutes = $3, completed_at = NOW()
+         WHERE id = $4`,
+        [parts, labor, Math.max(0, Number(input.downtimeMinutes || 0)), woId],
+      );
+      await tc.query("UPDATE erp.equipment_assets SET status = 'operational' WHERE id = $1", [existing.rows[0].asset_id]);
       return { id: woId, status: 'completed', partsCost: parts, laborCost: labor, downtimeMinutes: input.downtimeMinutes };
     });
   }
@@ -324,16 +347,26 @@ export class OpsService {
     if (!UUID_REGEX.test(claimId)) {
       throw new DomainException('VALIDATION_ERROR', 'Invalid claimId', HttpStatus.BAD_REQUEST);
     }
+    if (!['under_review', 'approved', 'rejected', 'settled'].includes(input.status)) {
+      throw new DomainException('VALIDATION_ERROR', `Invalid claim status: ${input.status}`, HttpStatus.BAD_REQUEST);
+    }
     return this.db.withTenantTx(actor.tenantId, async (tc) => {
-      const res = await tc.query<{ id: string }>(
-        `UPDATE erp.customer_claims
-         SET status = $1, internal_decision_notes = $2, public_resolution_note = $3
-         WHERE id = $4 RETURNING id`,
-        [input.status, input.internalDecisionNotes, input.publicResolutionNote || null, claimId],
+      const existing = await tc.query<{ id: string; status: string }>(
+        'SELECT id, status FROM erp.customer_claims WHERE id = $1 FOR UPDATE',
+        [claimId],
       );
-      if (res.rows.length === 0) {
+      if (existing.rows.length === 0) {
         throw new DomainException('NOT_FOUND', 'Claim not found', HttpStatus.NOT_FOUND);
       }
+      if (existing.rows[0].status === 'settled') {
+        throw new DomainException('REVISION_CONFLICT', 'Settled claims are immutable', HttpStatus.CONFLICT);
+      }
+      await tc.query(
+        `UPDATE erp.customer_claims
+         SET status = $1, internal_decision_notes = $2, public_resolution_note = $3
+         WHERE id = $4`,
+        [input.status, input.internalDecisionNotes, input.publicResolutionNote || null, claimId],
+      );
       return { id: claimId, status: input.status };
     });
   }
@@ -385,6 +418,15 @@ export class OpsService {
     actor: TenantActorContext,
     input: { queueType: 'provider_commercial' | 'tenant_customer_claim'; category: string; severity: 'low' | 'medium' | 'high' | 'critical'; subject: string },
   ) {
+    if (!['provider_commercial', 'tenant_customer_claim'].includes(input.queueType)) {
+      throw new DomainException('VALIDATION_ERROR', `Invalid queueType: ${input.queueType}`, HttpStatus.BAD_REQUEST);
+    }
+    if (!['low', 'medium', 'high', 'critical'].includes(input.severity)) {
+      throw new DomainException('VALIDATION_ERROR', `Invalid severity: ${input.severity}`, HttpStatus.BAD_REQUEST);
+    }
+    if (!input.category?.trim() || !input.subject?.trim()) {
+      throw new DomainException('VALIDATION_ERROR', 'category and subject are required', HttpStatus.BAD_REQUEST);
+    }
     const slaHours = input.severity === 'critical' ? 4 : input.severity === 'high' ? 8 : 24;
     const slaDueAt = new Date(Date.now() + slaHours * 3600_000).toISOString();
     const id = crypto.randomUUID();

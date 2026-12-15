@@ -142,12 +142,16 @@ export class OpsController {
 
   // M12 Customer & Supplier Portals (POR 001 / POR 002)
   @Get('portal/orders')
-  async portalCustomerOrders(@Headers('authorization') authHeader?: string) {
+  async portalCustomerOrders(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') explicitTenantHeader?: string,
+  ) {
     const actor = await this.policy.evaluateTenantAccess(authHeader, {
       requiredModule: 'M12',
       requiredFeature: 'm12.portals',
       requiredPermission: 'portal.orders.read_own',
       allowWhenSuspended: true,
+      explicitTenantHeader,
     });
     return this.ops.getPortalCustomerOrders(actor);
   }
@@ -155,6 +159,7 @@ export class OpsController {
   @Post('portal/claims')
   async submitPortalClaim(
     @Headers('authorization') authHeader: string | undefined,
+    @Headers('x-tenant-id') explicitTenantHeader: string | undefined,
     @Body() body: { salesOrderId: string; reason: string },
   ) {
     const actor = await this.policy.evaluateTenantAccess(authHeader, {
@@ -162,17 +167,22 @@ export class OpsController {
       requiredFeature: 'm12.portals',
       requiredPermission: 'portal.claims.write_own',
       isWrite: true,
+      explicitTenantHeader,
     });
     return this.ops.submitPortalClaim(actor, body);
   }
 
   @Get('portal/claims')
-  async listPortalClaims(@Headers('authorization') authHeader?: string) {
+  async listPortalClaims(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') explicitTenantHeader?: string,
+  ) {
     const actor = await this.policy.evaluateTenantAccess(authHeader, {
       requiredModule: 'M12',
       requiredFeature: 'm12.portals',
       requiredPermission: 'portal.orders.read_own',
       allowWhenSuspended: true,
+      explicitTenantHeader,
     });
     return this.ops.getPortalClaims(actor);
   }
@@ -193,12 +203,16 @@ export class OpsController {
   }
 
   @Get('portal/purchase-orders')
-  async portalSupplierOrders(@Headers('authorization') authHeader?: string) {
+  async portalSupplierOrders(
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-tenant-id') explicitTenantHeader?: string,
+  ) {
     const actor = await this.policy.evaluateTenantAccess(authHeader, {
       requiredModule: 'M12',
       requiredFeature: 'm12.portals',
       requiredPermission: 'portal.po.read_own',
       allowWhenSuspended: true,
+      explicitTenantHeader,
     });
     return this.ops.getPortalSupplierOrders(actor);
   }
