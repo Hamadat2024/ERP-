@@ -28,10 +28,16 @@ describe('Public Homepage Conversion API — Catalogue, Trial Registration, Demo
     await app.close();
   });
 
-  it('GET /v1/public/catalogue exposes Value Plus ownership, approved plans/quotas, and hides unapproved commercial prices', async () => {
+  it('GET /v1/public/catalogue exposes Value Plus Ltd operator metadata, approved plans/quotas, and hides unapproved commercial prices', async () => {
     const res = await request(app.getHttpServer()).get('/v1/public/catalogue');
     expect(res.status).toBe(200);
-    expect(res.body.owner).toEqual({ name: 'Value Plus', website: 'https://www.valueplus-sd.com' });
+    expect(res.body.operator).toEqual({
+      name: 'Value Plus Ltd',
+      statementEn: 'ERP+ is operated by Value Plus Ltd.',
+      statementAr: 'تتولى شركة Value Plus Ltd تشغيل منصة ERP+.',
+      website: 'https://www.valueplus-sd.com',
+      email: 'info@valueplus-sd.com',
+    });
     expect(res.body.commercialPricingApproved).toBe(false);
     expect(res.body.plans.length).toBe(3);
     expect(res.body.plans.map((p: { code: string }) => p.code)).toEqual(['starter', 'business', 'enterprise']);
@@ -175,5 +181,6 @@ describe('Public Homepage Conversion API — Catalogue, Trial Registration, Demo
     expect(c1.status).toBe(201);
     expect(c1.body.status).toBe('enquiry_saved');
     expect(c1.body.referenceId).toBeTruthy();
+    expect(c1.body.notificationRouting.recipient).toBe('info@valueplus-sd.com');
   });
 });

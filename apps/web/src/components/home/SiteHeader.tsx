@@ -10,8 +10,7 @@ interface SiteHeaderProps {
   onToggleLocale: () => void;
   onOpenTrial: (planCode?: 'starter' | 'business' | 'enterprise', source?: string) => void;
   onOpenDemo: (planCode?: 'starter' | 'business' | 'enterprise', source?: string) => void;
-  onOpenContact: () => void;
-  onSelectModuleGroup: (group: ModuleGroupKey | 'all') => void;
+  onSelectModuleGroup: (group: ModuleGroupKey) => void;
 }
 
 export function SiteHeader({
@@ -19,12 +18,10 @@ export function SiteHeader({
   onToggleLocale,
   onOpenTrial,
   onOpenDemo,
-  onOpenContact,
   onSelectModuleGroup,
 }: SiteHeaderProps) {
   const t = UI_COPY[locale].nav;
-  const sol = UI_COPY[locale].solutions.items;
-  const [openMenu, setOpenMenu] = useState<'modules' | 'solutions' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'modules' | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
@@ -65,7 +62,7 @@ export function SiteHeader({
             {openMenu === 'modules' && (
               <div id="mega-modules" className="hp-mega-menu" role="region" aria-label={t.modules}>
                 <div className="hp-mega-grid">
-                  {MODULE_GROUPS.filter((g) => g.key !== 'all').map((g) => (
+                  {MODULE_GROUPS.map((g) => (
                     <a
                       key={g.key}
                       href="#modules"
@@ -76,80 +73,32 @@ export function SiteHeader({
                       }}
                     >
                       <strong>{pickText(g.label, locale)}</strong>
-                      <span>
-                        {locale === 'ar' ? 'استعرض الوحدات والصلاحيات' : 'Explore modules & package eligibility'}
-                      </span>
-                    </a>
-                  ))}
-                  <a
-                    href="#modules"
-                    className="hp-mega-card"
-                    onClick={() => {
-                      onSelectModuleGroup('all');
-                      setOpenMenu(null);
-                    }}
-                  >
-                    <strong>{locale === 'ar' ? 'عرض جميع الوحدات (16)' : 'View All 16 Modules'}</strong>
-                    <span>{locale === 'ar' ? 'دليل الوحدات الكامل M01–M16' : 'Full M01–M16 ERP+ module catalogue'}</span>
-                  </a>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div
-            className="hp-nav-item"
-            onMouseLeave={() => setOpenMenu((cur) => (cur === 'solutions' ? null : cur))}
-          >
-            <button
-              type="button"
-              className="hp-nav-trigger"
-              aria-expanded={openMenu === 'solutions'}
-              aria-controls="mega-solutions"
-              onClick={() => setOpenMenu((cur) => (cur === 'solutions' ? null : 'solutions'))}
-            >
-              {t.solutions}
-              <span aria-hidden="true">▾</span>
-            </button>
-            {openMenu === 'solutions' && (
-              <div id="mega-solutions" className="hp-mega-menu" role="region" aria-label={t.solutions}>
-                <div className="hp-mega-grid">
-                  {sol.map((item) => (
-                    <a
-                      key={item.id}
-                      href="#solutions"
-                      className="hp-mega-card"
-                      onClick={() => setOpenMenu(null)}
-                    >
-                      <strong>{item.title}</strong>
-                      <span>{item.subtitle}</span>
+                      <span>{pickText(g.summary, locale)}</span>
                     </a>
                   ))}
                   <a href="#workflows" className="hp-mega-card" onClick={() => setOpenMenu(null)}>
                     <strong>{locale === 'ar' ? 'سير العمل المترابط' : 'Connected Workflows'}</strong>
-                    <span>{locale === 'ar' ? 'من عرض السعر للتحصيل والمشتريات والرواتب' : 'Quote-to-cash, procure-to-pay & payroll'}</span>
+                    <span>
+                      {locale === 'ar' ? 'من عرض السعر إلى التحصيل والمشتريات والمشاريع' : 'Quote-to-cash, procure-to-pay & project-to-invoice'}
+                    </span>
                   </a>
                 </div>
               </div>
             )}
           </div>
 
+          <a className="hp-nav-link" href="#solutions" onClick={() => setOpenMenu(null)}>
+            {t.solutions}
+          </a>
           <a className="hp-nav-link" href="#pricing" onClick={() => setOpenMenu(null)}>
             {t.pricing}
           </a>
           <a className="hp-nav-link" href="#faq" onClick={() => setOpenMenu(null)}>
             {t.resources}
           </a>
-          <button
-            type="button"
-            className="hp-nav-trigger"
-            onClick={() => {
-              setOpenMenu(null);
-              onOpenContact();
-            }}
-          >
+          <a className="hp-nav-link" href="#contact" onClick={() => setOpenMenu(null)}>
             {t.contact}
-          </button>
+          </a>
         </nav>
 
         <div className="hp-header-actions">
@@ -167,7 +116,7 @@ export function SiteHeader({
           <button
             type="button"
             className="hp-btn hp-btn-sm hp-btn-outline hp-desktop-only"
-            onClick={() => onOpenDemo(undefined, 'header_demo')}
+            onClick={() => onOpenDemo('business', 'header_demo')}
           >
             {t.bookDemo}
           </button>
@@ -231,20 +180,8 @@ export function SiteHeader({
                 {locale === 'ar' ? 'سير العمل' : 'Workflows'}
               </a>
               <a href="#pricing" onClick={() => setDrawerOpen(false)}>{t.pricing}</a>
-              <a href="#integrations" onClick={() => setDrawerOpen(false)}>
-                {locale === 'ar' ? 'التكاملات' : 'Integrations'}
-              </a>
               <a href="#faq" onClick={() => setDrawerOpen(false)}>{t.resources}</a>
-              <a
-                href="#contact"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setDrawerOpen(false);
-                  onOpenContact();
-                }}
-              >
-                {t.contact}
-              </a>
+              <a href="#contact" onClick={() => setDrawerOpen(false)}>{t.contact}</a>
               <a href="/app" onClick={() => setDrawerOpen(false)}>{t.signIn}</a>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 'auto' }}>
@@ -263,7 +200,7 @@ export function SiteHeader({
                 className="hp-btn hp-btn-outline"
                 onClick={() => {
                   setDrawerOpen(false);
-                  onOpenDemo(undefined, 'mobile_demo');
+                  onOpenDemo('business', 'mobile_demo');
                 }}
               >
                 {t.bookDemo}

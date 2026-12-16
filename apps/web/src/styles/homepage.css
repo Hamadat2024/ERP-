@@ -13,18 +13,161 @@
   --hp-violet: #7565D8;
   --hp-violet-dark: #5646B8;
   --hp-violet-bg: #F1EEFC;
-  --hp-bg: #F6F8FB;
+  --hp-bg: #F7F9FC;
   --hp-surface: #FFFFFF;
   --hp-surface-alt: #F0F4F9;
   --hp-border: #D9E2EC;
   --hp-text: #142B45;
   --hp-muted: #475B70;
-  --hp-shadow-sm: 0 2px 8px rgba(20, 43, 69, 0.06);
-  --hp-shadow-md: 0 12px 32px rgba(20, 43, 69, 0.09);
-  --hp-shadow-lg: 0 24px 56px rgba(20, 43, 69, 0.14);
+  --hp-shadow-sm: 0 2px 8px rgba(20, 43, 69, 0.05);
+  --hp-shadow-md: 0 12px 32px rgba(20, 43, 69, 0.08);
+  --hp-shadow-lg: 0 24px 56px rgba(20, 43, 69, 0.13);
   --hp-radius-sm: 8px;
   --hp-radius-md: 14px;
   --hp-radius-lg: 20px;
+  --hp-motion-fast: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --hp-motion-section: 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ltr-inline {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+}
+
+.hp-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Alternating Editorial Visual Stories */
+.hp-story-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 56px;
+  align-items: center;
+  padding-block: 44px;
+  border-bottom: 1px solid var(--hp-border);
+}
+
+.hp-story-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.hp-story-row-reverse .hp-story-copy {
+  order: 2;
+}
+
+.hp-story-row-reverse .hp-story-visual {
+  order: 1;
+}
+
+@media (max-width: 960px) {
+  .hp-story-row {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding-block: 32px;
+  }
+  .hp-story-row-reverse .hp-story-copy,
+  .hp-story-row-reverse .hp-story-visual {
+    order: initial;
+  }
+}
+
+/* Desktop + Phone Portal Composition */
+.hp-portal-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 0.65fr);
+  gap: 24px;
+  align-items: end;
+  margin-top: 24px;
+}
+
+@media (max-width: 860px) {
+  .hp-portal-stage {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hp-phone-frame {
+  background: var(--hp-navy-deep);
+  color: #FFFFFF;
+  border-radius: 26px;
+  padding: 14px;
+  box-shadow: var(--hp-shadow-lg);
+  border: 3px solid #233E5C;
+}
+
+.hp-phone-screen {
+  background: var(--hp-surface);
+  color: var(--hp-text);
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Hero contextual overlay strip */
+.hp-hero-overlays {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@media (max-width: 560px) {
+  .hp-hero-overlays {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hp-overlay-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--hp-surface);
+  border: 1px solid var(--hp-border);
+  border-radius: 12px;
+  padding: 11px 14px;
+  box-shadow: var(--hp-shadow-sm);
+  font-size: 0.8rem;
+}
+
+/* Interactive Workflow Step Buttons */
+.hp-workflow-step-btn {
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--hp-motion-fast), background-color var(--hp-motion-fast), transform var(--hp-motion-fast);
+}
+
+.hp-workflow-step-btn:hover {
+  border-color: var(--hp-navy);
+  transform: translateY(-2px);
+}
+
+.hp-workflow-step-btn[aria-current='step'] {
+  background: var(--hp-navy);
+  color: #FFFFFF;
+  border-color: var(--hp-navy);
+}
+
+.hp-workflow-step-btn[aria-current='step'] .hp-step-num {
+  color: #6CE5D7;
+}
+
+.hp-workflow-step-btn[aria-current='step'] strong {
+  color: #FFFFFF !important;
+}
+
+/* Hover elevation on cards */
+.hp-card {
+  transition: transform var(--hp-motion-fast), box-shadow var(--hp-motion-fast), border-color var(--hp-motion-fast);
+}
+
+.hp-card:hover {
+  box-shadow: var(--hp-shadow-md);
 }
 
 html {

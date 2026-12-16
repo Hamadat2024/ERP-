@@ -5,7 +5,7 @@ import { SITE_CONFIG } from '@/content/homepage';
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
-  description: 'ERP+ Subscription Terms, Trial Policy, and Data Preservation — Value Plus.',
+  description: 'ERP+ Subscription Terms, Trial Policy, and Data Preservation — operated by Value Plus Ltd.',
   alternates: { canonical: '/terms' },
 };
 
@@ -24,11 +24,14 @@ export default function TermsOfServicePage() {
         <span className="hp-eyebrow">Commercial & Subscription Terms</span>
         <h1 className="hp-h1" style={{ fontSize: '2.2rem' }}>ERP+ Terms of Service</h1>
         <p className="hp-lead" style={{ marginBottom: 28 }}>
-          Terms Version: {SITE_CONFIG.termsVersion} · ERP+ is a product owned by{' '}
-          <a href={SITE_CONFIG.corporateUrl} target="_blank" rel="noopener noreferrer">
-            Value Plus ({SITE_CONFIG.corporateDisplay})
+          Terms Version: {SITE_CONFIG.termsVersion} · {SITE_CONFIG.operatorStatementEn}{' '}
+          <a className="ltr-inline" href={SITE_CONFIG.corporateUrl} target="_blank" rel="noopener noreferrer">
+            {SITE_CONFIG.corporateDisplay}
+          </a>{' '}
+          ·{' '}
+          <a className="ltr-inline" href={SITE_CONFIG.contactMailto}>
+            {SITE_CONFIG.contactEmail}
           </a>
-          .
         </p>
 
         <section className="hp-card" style={{ marginBottom: 18 }}>
@@ -61,11 +64,15 @@ export default function TermsOfServicePage() {
         </section>
 
         <section className="hp-card">
-          <h2 className="hp-h3">4. Company Ownership</h2>
+          <h2 className="hp-h3">4. Platform Operator</h2>
           <p style={{ margin: 0, color: 'var(--hp-muted)' }}>
-            ERP+ is owned and operated by Value Plus. Visit{' '}
-            <a href={SITE_CONFIG.corporateUrl} target="_blank" rel="noopener noreferrer">
+            {SITE_CONFIG.operatorStatementEn} Visit{' '}
+            <a className="ltr-inline" href={SITE_CONFIG.corporateUrl} target="_blank" rel="noopener noreferrer">
               {SITE_CONFIG.corporateDisplay}
+            </a>{' '}
+            or email{' '}
+            <a className="ltr-inline" href={SITE_CONFIG.contactMailto}>
+              {SITE_CONFIG.contactEmail}
             </a>{' '}
             for corporate information and enterprise contracting.
           </p>

@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-export const alt = 'ERP+ — One Connected Modular ERP Platform by Value Plus';
+export const alt = 'ERP+ — Your Entire Business. Beautifully Connected. Operated by Value Plus Ltd.';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -49,21 +49,21 @@ export default function OpenGraphImage() {
               fontWeight: 700,
             }}
           >
-            A product by Value Plus
+            Operated by Value Plus Ltd.
           </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div style={{ fontSize: 56, fontWeight: 800, lineHeight: 1.12 }}>
-            One connected platform for your entire business.
+            Your entire business. Beautifully connected.
           </div>
           <div style={{ fontSize: 26, color: '#D2DFEC', lineHeight: 1.4 }}>
-            Finance · Sales · Inventory · Procurement · HR · Projects · Portals · Group Consolidation
+            Finance · Sales · Inventory · Procurement · People · Projects · Portals · Group Consolidation
           </div>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 22, color: '#9FB4C9' }}>
-          <span>English (LTR) &amp; Modern Standard Arabic (RTL)</span>
+          <span>info@valueplus-sd.com</span>
           <span style={{ color: '#6CE5D7', fontWeight: 700 }}>www.valueplus-sd.com</span>
         </div>
       </div>

@@ -193,11 +193,11 @@ export function ConversionModals({
         : 'Start Your 14-Day Free Trial'
       : mode === 'demo'
       ? isAr
-        ? 'احجز عرضاً توضيحياً مع فريق Value Plus'
-        : 'Book a Demo with Value Plus'
+        ? 'احجز عرضاً توضيحياً مع شركة Value Plus Ltd'
+        : 'Book a Demo with Value Plus Ltd'
       : isAr
-      ? 'تواصل مع فريق Value Plus'
-      : 'Contact Value Plus';
+      ? 'تواصل مع شركة Value Plus Ltd'
+      : 'Contact Value Plus Ltd';
 
   return (
     <div
@@ -222,11 +222,11 @@ export function ConversionModals({
                   : 'Provisions an isolated ERP+ trial workspace aligned with your selected package.'
                 : mode === 'demo'
                 ? isAr
-                  ? 'يُحفظ طلبك لدى فريق Value Plus للتواصل معك وتحديد موعد مؤكد.'
-                  : 'Saves your demo enquiry with Value Plus so a consultant can confirm a session time.'
+                  ? 'يُحفظ طلبك لدى شركة Value Plus Ltd للتواصل معك وتحديد موعد مؤكد.'
+                  : 'Saves your demo enquiry with Value Plus Ltd so a consultant can confirm a session time.'
                 : isAr
-                ? 'أرسل استفسارك مباشرة أو تفضل بزيارة الموقع الرسمي لشركة Value Plus.'
-                : 'Submit your enquiry below or visit the official Value Plus corporate website.'}
+                ? 'أرسل استفسارك مباشرة أو تواصل مع شركة Value Plus Ltd عبر الموقع أو البريد الإلكتروني.'
+                : 'Submit your enquiry below or reach Value Plus Ltd directly via website or email.'}
             </p>
           </div>
           <button
@@ -280,8 +280,8 @@ export function ConversionModals({
                     </div>
                     <p style={{ margin: '6px 0 0' }}>
                       {isAr
-                        ? 'سيتواصل معك مستشار من شركة Value Plus قريباً لتأكيد الموعد ومناقشة متطلباتك.'
-                        : 'A Value Plus consultant will reach out to confirm a session time and review your requirements.'}
+                        ? 'سيتواصل معك مستشار من شركة Value Plus Ltd قريباً لتأكيد الموعد ومناقشة متطلباتك.'
+                        : 'A Value Plus Ltd consultant will reach out to confirm a session time and review your requirements.'}
                     </p>
                   </div>
                 </>
@@ -479,12 +479,12 @@ export function ConversionModals({
                   <label>{isAr ? 'الوحدات التي تهمك' : 'Interested Modules'}</label>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {HOMEPAGE_MODULES.slice(0, 12).map((m) => {
-                      const active = interestedModules.includes(m.key);
+                      const active = interestedModules.includes(m.catalogueCode);
                       return (
                         <button
                           key={m.key}
                           type="button"
-                          onClick={() => toggleModule(m.key)}
+                          onClick={() => toggleModule(m.catalogueCode)}
                           className="hp-badge"
                           style={{
                             cursor: 'pointer',
@@ -493,7 +493,7 @@ export function ConversionModals({
                             color: active ? '#FFFFFF' : 'var(--hp-navy)',
                           }}
                         >
-                          {m.key} · {pickText(m.name, locale)}
+                          <span className="ltr-inline">{m.catalogueCode}</span> · {pickText(m.name, locale)}
                         </button>
                       );
                     })}
@@ -532,14 +532,19 @@ export function ConversionModals({
                   />
                 </div>
                 <p style={{ fontSize: '0.84rem', color: 'var(--hp-muted)', margin: '0 0 14px' }}>
-                  {isAr ? 'الموقع الرسمي للشركة المالكة:' : 'Value Plus Corporate Website:'}{' '}
+                  {isAr ? 'الجهة المشغّلة:' : 'Operator:'} <strong>{SITE_CONFIG.operatorName}</strong> ·{' '}
                   <a
+                    className="ltr-inline"
                     href={SITE_CONFIG.corporateUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => trackConversionEvent('value_plus_website_selected', { location: 'contact_modal' })}
                   >
                     {SITE_CONFIG.corporateDisplay}
+                  </a>{' '}
+                  ·{' '}
+                  <a className="ltr-inline" href={SITE_CONFIG.contactMailto}>
+                    {SITE_CONFIG.contactEmail}
                   </a>
                 </p>
               </>

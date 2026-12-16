@@ -5,7 +5,7 @@ import { SITE_CONFIG } from '@/content/homepage';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
-  description: 'ERP+ Privacy Policy and tenant data protection standards — Value Plus.',
+  description: 'ERP+ Privacy Policy and tenant data protection standards — operated by Value Plus Ltd.',
   alternates: { canonical: '/privacy' },
 };
 
@@ -24,11 +24,14 @@ export default function PrivacyPolicyPage() {
         <span className="hp-eyebrow">Legal & Data Protection</span>
         <h1 className="hp-h1" style={{ fontSize: '2.2rem' }}>ERP+ Privacy Policy</h1>
         <p className="hp-lead" style={{ marginBottom: 28 }}>
-          Effective Version: {SITE_CONFIG.termsVersion} · ERP+ is a product owned by{' '}
-          <a href={SITE_CONFIG.corporateUrl} target="_blank" rel="noopener noreferrer">
-            Value Plus ({SITE_CONFIG.corporateDisplay})
+          Effective Version: {SITE_CONFIG.termsVersion} · {SITE_CONFIG.operatorStatementEn}{' '}
+          <a className="ltr-inline" href={SITE_CONFIG.corporateUrl} target="_blank" rel="noopener noreferrer">
+            {SITE_CONFIG.corporateDisplay}
+          </a>{' '}
+          ·{' '}
+          <a className="ltr-inline" href={SITE_CONFIG.contactMailto}>
+            {SITE_CONFIG.contactEmail}
           </a>
-          .
         </p>
 
         <section className="hp-card" style={{ marginBottom: 18 }}>

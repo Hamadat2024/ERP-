@@ -15,9 +15,9 @@ import { trackConversionEvent } from '@/lib/analytics';
 
 interface ModuleExplorerProps {
   locale: Locale;
-  activeGroup: ModuleGroupKey | 'all';
-  onSelectGroup: (group: ModuleGroupKey | 'all') => void;
-  onRequestModuleDemo: (moduleKey: string) => void;
+  activeGroup: ModuleGroupKey;
+  onSelectGroup: (group: ModuleGroupKey) => void;
+  onRequestModuleDemo: (catalogueCode: string) => void;
 }
 
 export function ModuleExplorer({
@@ -29,10 +29,8 @@ export function ModuleExplorer({
   const t = UI_COPY[locale].modules;
   const [selectedModule, setSelectedModule] = useState<HomepageModule | null>(null);
 
-  const visibleModules =
-    activeGroup === 'all'
-      ? HOMEPAGE_MODULES
-      : HOMEPAGE_MODULES.filter((m) => m.group === activeGroup);
+  const visibleModules = HOMEPAGE_MODULES.filter((m) => m.group === activeGroup);
+  const currentGroupMeta = MODULE_GROUPS.find((g) => g.key === activeGroup);
 
   function renderAvailabilityBadge(mod: HomepageModule) {
     if (mod.availability === 'country_config') {
@@ -61,23 +59,31 @@ export function ModuleExplorer({
         ))}
       </div>
 
-      <div className="hp-grid-3">
+      {currentGroupMeta && (
+        <p style={{ margin: '0 0 20px', color: 'var(--hp-muted)', fontSize: '0.95rem', fontWeight: 600 }}>
+          {pickText(currentGroupMeta.summary, locale)}
+        </p>
+      )}
+
+      <div className="hp-grid-2">
         {visibleModules.map((mod) => (
           <article key={mod.key} className="hp-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div className="hp-icon-box">
                   <ModuleIcon name={mod.icon} />
                 </div>
                 <div>
-                  <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--hp-violet-dark)' }}>{mod.key}</span>
+                  <span className="ltr-inline" style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--hp-violet-dark)' }}>
+                    {mod.catalogueCode}
+                  </span>
                   <h3 className="hp-h3" style={{ margin: 0 }}>{pickText(mod.name, locale)}</h3>
                 </div>
               </div>
               {renderAvailabilityBadge(mod)}
             </div>
 
-            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--hp-muted)' }}>
+            <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--hp-muted)' }}>
               {pickText(mod.description, locale)}
             </p>
 
@@ -87,16 +93,16 @@ export function ModuleExplorer({
               ))}
             </ul>
 
-            <div style={{ marginTop: 'auto', paddingTop: 12, borderTop: '1px solid var(--hp-border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--hp-navy)' }}>
+            <div style={{ marginTop: 'auto', paddingTop: 12, borderTop: '1px solid var(--hp-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--hp-navy)' }}>
                 {pickText(mod.packageEligibility, locale)}
-              </div>
+              </span>
               <button
                 type="button"
                 className="hp-btn hp-btn-sm hp-btn-outline"
                 onClick={() => {
                   setSelectedModule(mod);
-                  trackConversionEvent('module_explored', { moduleKey: mod.key, locale });
+                  trackConversionEvent('module_explored', { moduleKey: mod.catalogueCode, locale });
                 }}
               >
                 {t.exploreBtn}
@@ -109,15 +115,16 @@ export function ModuleExplorer({
       <div
         className="hp-card"
         style={{
-          marginTop: 24,
-          background: 'var(--hp-surface-alt)',
-          borderColor: 'var(--hp-border)',
+          marginTop: 22,
+          background: 'var(--hp-surface)',
           flexDirection: 'row',
           alignItems: 'center',
+          flexWrap: 'wrap',
           gap: 12,
+          padding: '16px 20px',
         }}
       >
-        <span className="hp-badge hp-badge-warn">{locale === 'ar' ? 'الامتثال المحلي' : 'Country Scope'}</span>
+        <span className="hp-badge hp-badge-warn">{locale === 'ar' ? 'نطاق الدول' : 'Country Scope'}</span>
         <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--hp-navy)', fontWeight: 600 }}>
           {t.countryNotice}
         </p>
@@ -140,8 +147,8 @@ export function ModuleExplorer({
                   <ModuleIcon name={selectedModule.icon} size={22} />
                 </div>
                 <div>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--hp-violet-dark)' }}>
-                    {selectedModule.key}
+                  <span className="ltr-inline" style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--hp-violet-dark)' }}>
+                    {selectedModule.catalogueCode}
                   </span>
                   <h3 id="module-detail-title" className="hp-h3" style={{ margin: 0 }}>
                     {pickText(selectedModule.name, locale)}
@@ -167,9 +174,6 @@ export function ModuleExplorer({
               {pickText(selectedModule.description, locale)}
             </p>
 
-            <h4 style={{ margin: '0 0 10px', fontSize: '0.92rem' }}>
-              {locale === 'ar' ? 'القدرات الأساسية' : 'Key Capabilities'}
-            </h4>
             <ul className="hp-list-clean" style={{ marginBottom: 16 }}>
               {selectedModule.capabilities.map((cap, idx) => (
                 <li key={idx}>{pickText(cap, locale)}</li>
@@ -179,12 +183,12 @@ export function ModuleExplorer({
             {selectedModule.dependencies.length > 0 && (
               <p style={{ fontSize: '0.84rem', color: 'var(--hp-muted)', margin: '0 0 16px' }}>
                 <strong>{locale === 'ar' ? 'الاعتمادات المطلوبة:' : 'Module Dependencies:'}</strong>{' '}
-                {selectedModule.dependencies.join(', ')}
+                <span className="ltr-inline">{selectedModule.dependencies.join(', ')}</span>
               </p>
             )}
 
             {selectedModule.requiresCountryConfig && (
-              <div className="hp-alert hp-alert-ok" style={{ background: '#FEF3C7', color: '#92400E', borderColor: '#FDE68A' }}>
+              <div className="hp-alert" style={{ background: '#FEF3C7', color: '#92400E', border: '1px solid #FDE68A' }}>
                 {t.countryNotice}
               </div>
             )}
@@ -197,9 +201,9 @@ export function ModuleExplorer({
                 type="button"
                 className="hp-btn hp-btn-primary"
                 onClick={() => {
-                  const key = selectedModule.key;
+                  const code = selectedModule.catalogueCode;
                   setSelectedModule(null);
-                  onRequestModuleDemo(key);
+                  onRequestModuleDemo(code);
                 }}
               >
                 {locale === 'ar' ? 'اطلب عرضاً لهذه الوحدة' : 'Request Demo for This Module'}

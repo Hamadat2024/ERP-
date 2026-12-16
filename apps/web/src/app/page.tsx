@@ -8,9 +8,10 @@ export default function HomePage() {
     '@graph': [
       {
         '@type': 'Organization',
-        '@id': `${SITE_CONFIG.corporateUrl}#organization`,
-        name: SITE_CONFIG.ownerName,
+        '@id': `${SITE_CONFIG.corporateUrl}#operator`,
+        name: SITE_CONFIG.operatorName,
         url: SITE_CONFIG.corporateUrl,
+        email: SITE_CONFIG.contactEmail,
       },
       {
         '@type': 'SoftwareApplication',
@@ -20,12 +21,12 @@ export default function HomePage() {
         url: SITE_CONFIG.productionUrl,
         inLanguage: ['en', 'ar'],
         description:
-          'One connected modular ERP SaaS platform for finance, sales, inventory, procurement, HR, projects, portals, and enterprise consolidation. A product owned by Value Plus.',
-        publisher: {
-          '@id': `${SITE_CONFIG.corporateUrl}#organization`,
+          'Your entire business. Beautifully connected. Modular ERP SaaS platform for finance, sales, inventory, people and operations. ERP+ is operated by Value Plus Ltd.',
+        provider: {
+          '@id': `${SITE_CONFIG.corporateUrl}#operator`,
         },
-        creator: {
-          '@id': `${SITE_CONFIG.corporateUrl}#organization`,
+        publisher: {
+          '@id': `${SITE_CONFIG.corporateUrl}#operator`,
         },
       },
     ],

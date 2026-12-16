@@ -99,9 +99,12 @@ export class PublicService {
       );
 
       return {
-        owner: {
-          name: 'Value Plus',
+        operator: {
+          name: 'Value Plus Ltd',
+          statementEn: 'ERP+ is operated by Value Plus Ltd.',
+          statementAr: 'تتولى شركة Value Plus Ltd تشغيل منصة ERP+.',
           website: 'https://www.valueplus-sd.com',
+          email: 'info@valueplus-sd.com',
         },
         commercialPricingApproved: pricingApproved,
         plans: plansRes.rows.map((p) => ({
@@ -405,6 +408,8 @@ export class PublicService {
     }
 
     const idemKey = (idempotencyKey || '').trim() || null;
+    const notificationRecipient = process.env.ENQUIRY_NOTIFICATION_EMAIL || 'info@valueplus-sd.com';
+    const emailDeliveryConfigured = Boolean(process.env.SMTP_HOST || process.env.RESEND_API_KEY);
 
     return this.db.withControlTx(async (c) => {
       if (idemKey) {
@@ -419,8 +424,12 @@ export class PublicService {
             appointmentConfirmed: false,
             planCode: existing.rows[0].plan_code,
             receivedAt: existing.rows[0].created_at,
+            notificationRouting: {
+              recipient: notificationRecipient,
+              emailDeliveryConfigured,
+            },
             notice:
-              'Your demo enquiry has been recorded. A Value Plus consultant will contact you to schedule a confirmed session.',
+              'Your demo enquiry has been saved. A Value Plus Ltd consultant will contact you to schedule a confirmed session.',
           };
         }
       }
@@ -456,8 +465,12 @@ export class PublicService {
         appointmentConfirmed: false,
         planCode,
         receivedAt: res.rows[0].created_at,
+        notificationRouting: {
+          recipient: notificationRecipient,
+          emailDeliveryConfigured,
+        },
         notice:
-          'Your demo enquiry has been recorded. A Value Plus consultant will contact you to schedule a confirmed session.',
+          'Your demo enquiry has been saved. A Value Plus Ltd consultant will contact you to schedule a confirmed session.',
       };
     });
   }
@@ -488,6 +501,8 @@ export class PublicService {
     }
 
     const idemKey = (idempotencyKey || '').trim() || null;
+    const notificationRecipient = process.env.ENQUIRY_NOTIFICATION_EMAIL || 'info@valueplus-sd.com';
+    const emailDeliveryConfigured = Boolean(process.env.SMTP_HOST || process.env.RESEND_API_KEY);
 
     return this.db.withControlTx(async (c) => {
       if (idemKey) {
@@ -499,8 +514,13 @@ export class PublicService {
           return {
             referenceId: existing.rows[0].id,
             status: 'enquiry_saved',
+            appointmentConfirmed: false,
             receivedAt: existing.rows[0].created_at,
-            notice: 'Your message has been saved for the Value Plus team.',
+            notificationRouting: {
+              recipient: notificationRecipient,
+              emailDeliveryConfigured,
+            },
+            notice: 'Your enquiry has been saved for Value Plus Ltd (info@valueplus-sd.com).',
           };
         }
       }
@@ -516,8 +536,13 @@ export class PublicService {
       return {
         referenceId: id,
         status: 'enquiry_saved',
+        appointmentConfirmed: false,
         receivedAt: res.rows[0].created_at,
-        notice: 'Your message has been saved for the Value Plus team.',
+        notificationRouting: {
+          recipient: notificationRecipient,
+          emailDeliveryConfigured,
+        },
+        notice: 'Your enquiry has been saved for Value Plus Ltd (info@valueplus-sd.com).',
       };
     });
   }
