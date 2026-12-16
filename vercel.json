@@ -3,6 +3,8 @@
   "services": {
     "frontend": {
       "root": "apps/web",
+      "framework": "nextjs",
+      "buildCommand": "cd ../.. && npm run build --workspace=packages/shared && npm run build --workspace=apps/web",
       "bindings": [
         {
           "type": "service",
@@ -14,7 +16,9 @@
     },
     "backend": {
       "root": "apps/api",
-      "entrypoint": "dist/vercel.js"
+      "framework": "nestjs",
+      "entrypoint": "dist/vercel.js",
+      "buildCommand": "cd ../.. && npm run build --workspace=packages/shared && npm run build --workspace=apps/api"
     }
   },
   "rewrites": [
