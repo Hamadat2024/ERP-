@@ -20,6 +20,8 @@ import { SpecialistService } from './modules/specialist/specialist.service';
 import { SpecialistController } from './modules/specialist/specialist.controller';
 import { EnterpriseService } from './modules/enterprise/enterprise.service';
 import { EnterpriseController } from './modules/enterprise/enterprise.controller';
+import { PublicService } from './modules/public/public.service';
+import { PublicController } from './modules/public/public.controller';
 
 @Controller('health')
 class HealthController {
@@ -37,9 +39,10 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, AuthController, ControlController, TenantController, BillingController, ErpCoreController, OpsController, SpecialistController, EnterpriseController],
+  controllers: [HealthController, PublicController, AuthController, ControlController, TenantController, BillingController, ErpCoreController, OpsController, SpecialistController, EnterpriseController],
   providers: [
     DatabaseService,
+    PublicService,
     AuthService,
     PolicyService,
     ControlService,
@@ -55,6 +58,7 @@ class HealthController {
   ],
   exports: [
     DatabaseService,
+    PublicService,
     AuthService,
     PolicyService,
     ControlService,

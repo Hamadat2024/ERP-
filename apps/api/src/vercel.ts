@@ -26,15 +26,14 @@ async function createHandler(): Promise<RequestHandler> {
     });
   }
 
-  // In production on Vercel + Neon, run migrations explicitly via `npm run migrate`
-  // against DATABASE_URL_UNPOOLED before traffic cutover. Set AUTO_MIGRATE_ON_BOOT=true
-  // only for ephemeral preview/sandbox environments.
-  if (process.env.AUTO_MIGRATE_ON_BOOT === 'true') {
-    const db = app.get(DatabaseService);
+  // Apply any pending idempotent SQL migrations (uses DATABASE_URL_UNPOOLED on Neon)
+  // once per cold start unless explicitly disabled via SKIP_AUTO_MIGRATE=true.
+  const db = app.get(DatabaseService);
+  if (process.env.SKIP_AUTO_MIGRATE !== 'true') {
     await runMigrations(db);
-    if (process.env.ENABLE_DEMO_SANDBOX === 'true') {
-      await runSeed(db);
-    }
+  }
+  if (process.env.AUTO_MIGRATE_ON_BOOT === 'true' && process.env.ENABLE_DEMO_SANDBOX === 'true') {
+    await runSeed(db);
   }
 
   await app.init();
