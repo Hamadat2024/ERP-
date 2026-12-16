@@ -1,13 +1,15 @@
 # ERP+ Production Deployment Guide
 
-**Version:** 1.0  
-**Date:** 2026-12-15
+**Version:** 1.1  
+**Date:** 2026-12-16
+
+> **Primary Hosting Stack:** **Vercel** (Next.js `apps/web` + NestJS `apps/api` via Vercel Services Beta) + **Neon Postgres** (Vercel Marketplace). See the dedicated [Vercel + Neon Deployment Guide](./vercel-neon-deployment.md) for step-by-step provisioning (`vercel link`, `vercel install neon`, migrations, and CI/CD).
 
 ---
 
 ## 1. Security & Database Role Separation (`TECH SEC 001`)
-1. Run migrations (`0001`–`0009`) using the dedicated `erp_migrator` deployment credential (`DATABASE_MIGRATOR_URL`).
-2. Configure the runtime API and workers to execute all queries under the non-owner `erp_runtime` role (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`) with `SET LOCAL app.tenant_id` inside every tenant transaction.
+1. Run migrations (`0001`–`0010`) using the direct/unpooled migrator connection (`DATABASE_URL_UNPOOLED` on Neon or `DATABASE_MIGRATOR_URL`).
+2. Configure the runtime API and workers to execute all queries under the non-owner `erp_runtime` role (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`) with `SET LOCAL app.tenant_id` inside every tenant transaction (compatible with Neon PgBouncer transaction pooling).
 3. Never set `ENABLE_DEMO_SANDBOX=true` in staging or production.
 
 ## 2. Required Production Secrets (Inject via Secret Manager)

@@ -1,6 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
-import { Pool, PoolClient } from 'pg';
+import { Client, Pool, PoolClient, PoolConfig } from 'pg';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -16,6 +16,38 @@ export interface DbClient {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function isPostgresUrl(url: string): boolean {
+  return url.startsWith('postgres://') || url.startsWith('postgresql://');
+}
+
+function resolveSslConfig(connectionString: string): PoolConfig['ssl'] {
+  if (connectionString.includes('sslmode=disable')) {
+    return false;
+  }
+  const requiresSsl =
+    connectionString.includes('sslmode=require') ||
+    connectionString.includes('sslmode=verify-full') ||
+    connectionString.includes('.neon.tech') ||
+    process.env.PGSSLMODE === 'require';
+  if (!requiresSsl) {
+    return undefined;
+  }
+  return { rejectUnauthorized: process.env.PG_SSL_REJECT_UNAUTHORIZED !== 'false' };
+}
+
+function buildPgPoolConfig(connectionString: string): PoolConfig {
+  const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+  const maxDefault = isVercel ? 5 : 10;
+  const max = Number(process.env.PG_POOL_MAX || maxDefault);
+  return {
+    connectionString,
+    ssl: resolveSslConfig(connectionString),
+    max: Number.isFinite(max) && max > 0 ? max : maxDefault,
+    idleTimeoutMillis: Number(process.env.PG_IDLE_TIMEOUT_MS || (isVercel ? 10000 : 30000)),
+    connectionTimeoutMillis: Number(process.env.PG_CONNECT_TIMEOUT_MS || 10000),
+  };
+}
+
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
   private pgPool: Pool | null = null;
@@ -24,12 +56,25 @@ export class DatabaseService implements OnModuleDestroy {
   private pgliteMutex: Promise<void> = Promise.resolve();
 
   private readonly databaseUrl: string;
+  private readonly migratorUrl: string;
 
   constructor() {
-    this.databaseUrl = process.env.DATABASE_URL || 'pglite://.data/erp-plus';
-    if (this.databaseUrl.startsWith('postgres://') || this.databaseUrl.startsWith('postgresql://')) {
+    this.databaseUrl =
+      process.env.DATABASE_URL ||
+      process.env.POSTGRES_URL ||
+      'pglite://.data/erp-plus';
+
+    // Neon Postgres on Vercel provisions DATABASE_URL (pooled via PgBouncer) and
+    // DATABASE_URL_UNPOOLED / POSTGRES_URL_NON_POOLING (direct) for DDL migrations.
+    this.migratorUrl =
+      process.env.DATABASE_MIGRATOR_URL ||
+      process.env.DATABASE_URL_UNPOOLED ||
+      process.env.POSTGRES_URL_NON_POOLING ||
+      this.databaseUrl;
+
+    if (isPostgresUrl(this.databaseUrl)) {
       this.mode = 'pg';
-      this.pgPool = new Pool({ connectionString: this.databaseUrl });
+      this.pgPool = new Pool(buildPgPoolConfig(this.databaseUrl));
     } else {
       this.mode = 'pglite';
       const target = this.databaseUrl.replace(/^pglite:\/\//, '');
@@ -75,7 +120,7 @@ export class DatabaseService implements OnModuleDestroy {
     };
   }
 
-  private wrapPgClient(client: PoolClient): DbClient {
+  private wrapPgClient(client: PoolClient | Client): DbClient {
     return {
       query: async <T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<QueryResult<T>> => {
         const res = await client.query(sql, params);
@@ -89,6 +134,20 @@ export class DatabaseService implements OnModuleDestroy {
 
   async runAsMigrator<T>(fn: (client: DbClient) => Promise<T>): Promise<T> {
     if (this.mode === 'pg' && this.pgPool) {
+      // Use direct unpooled connection for DDL migrations when configured (e.g., Neon DATABASE_URL_UNPOOLED)
+      if (isPostgresUrl(this.migratorUrl) && this.migratorUrl !== this.databaseUrl) {
+        const directClient = new Client({
+          connectionString: this.migratorUrl,
+          ssl: resolveSslConfig(this.migratorUrl),
+          connectionTimeoutMillis: Number(process.env.PG_CONNECT_TIMEOUT_MS || 10000),
+        });
+        await directClient.connect();
+        try {
+          return await fn(this.wrapPgClient(directClient));
+        } finally {
+          await directClient.end();
+        }
+      }
       const client = await this.pgPool.connect();
       try {
         return await fn(this.wrapPgClient(client));

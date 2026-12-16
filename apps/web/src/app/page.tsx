@@ -5,7 +5,19 @@ import { AuthAudience, CapabilitiesResponse, Locale } from '@erp-plus/shared';
 import { ErpPlusLogo } from '@/components/ErpPlusLogo';
 import { DICTIONARY } from '@/lib/i18n';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+function resolveApiUrl(): string {
+  if (process.env.NEXT_PUBLIC_API_URL !== undefined && process.env.NEXT_PUBLIC_API_URL !== '') {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') {
+      // Same-origin routing on Vercel Services (/v1/* -> backend service)
+      return '';
+    }
+  }
+  return 'http://localhost:4000';
+}
 
 interface DemoAccount {
   labelEn: string;
@@ -58,7 +70,7 @@ export default function HomePage() {
   }, [locale]);
 
   async function apiFetch(path: string, opts: RequestInit = {}, authToken?: string) {
-    const res = await fetch(`${API_URL}${path}`, {
+    const res = await fetch(`${resolveApiUrl()}${path}`, {
       ...opts,
       headers: {
         'Content-Type': 'application/json',

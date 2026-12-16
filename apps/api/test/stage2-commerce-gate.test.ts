@@ -238,11 +238,16 @@ describe('Stage 2 Subscription Commerce Gate — AT03, AT08, AT09, Dunning & Rec
     const billingApproverToken = await login('billingapprover@erpplus.local', 'provider');
     const ownerTokenA = await login('owner@alpha.local', 'tenant', 'alpha-trading');
 
-    // 1. Deliver payment.failed webhook -> past_due
+    // 1. Deliver payment.failed webhook -> past_due (use future-relative timestamps so test is clock-independent)
+    const baseMs = Date.now() + 60_000;
+    const failAt = new Date(baseMs).toISOString();
+    const dun1At = new Date(baseMs + 60 * 60 * 1000).toISOString();
+    const dun2At = new Date(baseMs + 8 * 24 * 60 * 60 * 1000).toISOString();
+
     const failPayload = JSON.stringify({
       eventId: 'evt_fail_alpha_001',
       eventType: 'payment.failed',
-      occurredAt: '2026-12-16T00:00:00.000Z',
+      occurredAt: failAt,
       data: { contractId: SEED_IDS.CONTRACT_A },
     });
     const failRes = await request(app.getHttpServer())
@@ -257,7 +262,7 @@ describe('Stage 2 Subscription Commerce Gate — AT03, AT08, AT09, Dunning & Rec
     const dun1 = await request(app.getHttpServer())
       .post('/v1/control/billing/dunning/run')
       .set('Authorization', `Bearer ${billingApproverToken}`)
-      .send({ asOf: '2026-12-16T01:00:00.000Z' });
+      .send({ asOf: dun1At });
     expect(dun1.status).toBe(201);
     expect(dun1.body.transitions.some((t: { tenantId: string; to: string }) => t.tenantId === SEED_IDS.TENANT_A && t.to === 'grace')).toBe(true);
 
@@ -265,7 +270,7 @@ describe('Stage 2 Subscription Commerce Gate — AT03, AT08, AT09, Dunning & Rec
     const dun2 = await request(app.getHttpServer())
       .post('/v1/control/billing/dunning/run')
       .set('Authorization', `Bearer ${billingApproverToken}`)
-      .send({ asOf: '2026-12-24T02:00:00.000Z' });
+      .send({ asOf: dun2At });
     expect(dun2.status).toBe(201);
     expect(dun2.body.transitions.some((t: { tenantId: string; to: string }) => t.tenantId === SEED_IDS.TENANT_A && t.to === 'suspended')).toBe(true);
 
