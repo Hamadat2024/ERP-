@@ -17,7 +17,7 @@
     "backend": {
       "root": "apps/api",
       "framework": "nestjs",
-      "entrypoint": "dist/vercel.js",
+      "entrypoint": "src/vercel.ts",
       "buildCommand": "cd ../.. && npm run build --workspace=packages/shared && npm run build --workspace=apps/api"
     }
   },
