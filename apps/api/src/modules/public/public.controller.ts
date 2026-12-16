@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Headers, Inject, Post } from '@nestjs/common';
 import {
-  ContactEnquiryInput,
-  DemoRequestInput,
+  type ContactEnquiryInput,
+  type DemoRequestInput,
   PublicService,
-  TrialRegistrationInput,
+  type TrialRegistrationInput,
 } from './public.service';
 
 @Controller('v1/public')
